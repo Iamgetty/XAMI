@@ -29,7 +29,7 @@ def test_false_breakout_is_rejected_after_reclaim():
 def test_breakout_acceptance_requires_subsequent_ticks():
     engine = CausalBehaviourEngine(window=5, min_observations=3, acceptance_ticks=2,
                                    breakout_buffer_bps=0)
-    results = [engine.update(t) for t in ticks([2000, 2001, 2002, 2003, 2004])]
+    results = [engine.update(t) for t in ticks([2000, 2001, 2002, 2003, 2004, 2005])]
     assert results[-1].breakout == "ACCEPTED_UP"
 
 

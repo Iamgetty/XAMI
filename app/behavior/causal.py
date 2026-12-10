@@ -56,25 +56,29 @@ class CausalBehaviourEngine:
             prior_mids = [item.mid for item in prior[-self.window:]]
             high, low = max(prior_mids), min(prior_mids)
             buffer = mid * self.breakout_buffer_bps / 10_000
+            created_now = False
             if self._pending is None:
                 if mid > high + buffer:
                     self._pending = {"side": "UP", "level": high, "count": 0}
                     self._last_breakout = "CANDIDATE_UP"
+                    created_now = True
                 elif mid < low - buffer:
                     self._pending = {"side": "DOWN", "level": low, "count": 0}
                     self._last_breakout = "CANDIDATE_DOWN"
+                    created_now = True
             if self._pending is not None:
                 p = self._pending
                 breakout_level = p["level"]
                 beyond = mid > p["level"] if p["side"] == "UP" else mid < p["level"]
-                if beyond:
-                    p["count"] += 1
-                    if p["count"] >= self.acceptance_ticks:
-                        self._last_breakout = f"ACCEPTED_{p['side']}"
+                if not created_now:
+                    if beyond:
+                        p["count"] += 1
+                        if p["count"] >= self.acceptance_ticks:
+                            self._last_breakout = f"ACCEPTED_{p['side']}"
+                            self._pending = None
+                    else:
+                        self._last_breakout = f"REJECTED_{p['side']}"
                         self._pending = None
-                else:
-                    self._last_breakout = f"REJECTED_{p['side']}"
-                    self._pending = None
                 breakout = self._last_breakout
             else:
                 breakout = self._last_breakout
