@@ -138,3 +138,19 @@ def test_never_calls_trade_methods():
     source.read_latest()
     source.read_history(START, END)
     assert all(call[0] in {"symbol_info", "symbol_select", "symbol_info_tick", "copy_ticks_range"} for call in mt5.calls)
+
+
+
+def test_preserves_mql5_terminal_tick_metadata_without_claiming_wire_payload():
+    record = SimpleNamespace(
+        time_msc=1796904000123, bid=4200.10, ask=4200.20,
+        flags=6, last=4200.15, volume=12, volume_real=12.5,
+    )
+    quote = MT5ReadOnlyQuoteSource(FakeMT5(tick=record)).read_latest()
+    assert quote.raw_payload == {
+        "time_msc": 1796904000123,
+        "flags": 6,
+        "last": 4200.15,
+        "volume": 12,
+        "volume_real": 12.5,
+    }
