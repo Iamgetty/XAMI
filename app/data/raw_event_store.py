@@ -146,23 +146,32 @@ class RawEventStore:
             ))
             return int(cursor.lastrowid)
 
-    def iter_events(self, provider: str, feed_id: str) -> Iterator[RawEvent]:
-        with self._connect() as db:
-            rows = db.execute("""
+    def iter_events(
+        self, provider: str, feed_id: str, *, batch_size: int = 1_000
+    ) -> Iterator[RawEvent]:
+        """Stream archived events in bounded batches instead of loading a full feed."""
+        if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer")
+        db = self._connect()
+        try:
+            cursor = db.execute("""
                 SELECT * FROM raw_provider_events
                 WHERE provider = ? AND feed_id = ?
                 ORDER BY received_at ASC, event_id ASC
-            """, (provider, feed_id)).fetchall()
-        for row in rows:
-            yield RawEvent(
-                event_id=row["event_id"], provider=row["provider"], feed_id=row["feed_id"],
-                instrument=row["instrument"], market_type=row["market_type"],
-                source_timestamp=datetime.fromisoformat(row["source_timestamp"]) if row["source_timestamp"] else None,
-                received_at=datetime.fromisoformat(row["received_at"]),
-                content_type=row["content_type"], payload=bytes(row["payload"]),
-                sha256=row["payload_sha256"], source_event_id=row["source_event_id"],
-                rights_status=row["rights_status"], rights_evidence_ref=row["rights_evidence_ref"],
-            )
+            """, (provider, feed_id))
+            while rows := cursor.fetchmany(batch_size):
+                for row in rows:
+                    yield RawEvent(
+                        event_id=row["event_id"], provider=row["provider"], feed_id=row["feed_id"],
+                        instrument=row["instrument"], market_type=row["market_type"],
+                        source_timestamp=datetime.fromisoformat(row["source_timestamp"]) if row["source_timestamp"] else None,
+                        received_at=datetime.fromisoformat(row["received_at"]),
+                        content_type=row["content_type"], payload=bytes(row["payload"]),
+                        sha256=row["payload_sha256"], source_event_id=row["source_event_id"],
+                        rights_status=row["rights_status"], rights_evidence_ref=row["rights_evidence_ref"],
+                    )
+        finally:
+            db.close()
 
     def verify_event(self, event_id: int) -> bool:
         """Verify stored bytes against the recorded SHA-256; missing IDs fail closed."""
