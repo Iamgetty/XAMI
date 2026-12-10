@@ -52,3 +52,12 @@ Synthetic tests cover valid history, equal timestamps, empty results, invalid in
 
 ## Timestamp precision hardening
 The MT5 millisecond epoch is now converted using integer seconds plus integer millisecond remainder rather than floating-point division. This avoids introducing avoidable binary-float rounding into the UTC timestamp conversion. It preserves the precision MT5 actually supplies; it does not imply sub-millisecond source precision or event cadence.
+
+
+## Incremental polling collector
+
+Added `app/data/mt5_polling.py` with `MT5IncrementalTickCollector`. The caller controls cadence by invoking `poll_once(end=...)`; each request uses MT5 `COPY_TICKS_ALL` range retrieval and an explicit configurable overlap horizon (default five seconds). It suppresses rows already observed in the overlap using a multiplicity-aware fingerprint of source timestamp, bid and ask. This preserves repeated identical rows within a single response and can recover newly appearing rows inside the configured overlap. It rejects backwards poll windows and rows outside the requested interval.
+
+**Important limits:** this is bounded polling, not an event-driven OnTick stream and not a lossless capture guarantee. Events arriving later than the overlap horizon may be missed. MT5 does not expose a unique sequence/event ID through this adapter, so repeated events with identical millisecond timestamp and bid/ask are observationally ambiguous across responses. Query results are batch observations; their receive timestamp is the local query-completion time. Polling cadence, query duration, returned row counts, overlap and late-arrival behavior must be measured against the real account before relying on coverage. No timers, background worker, terminal connection or order functions are started by this class.
+
+Synthetic tests cover first poll, overlap suppression, late arrival inside the horizon, multiplicity of identical rows, empty windows, backwards windows, out-of-window rows and read-only method boundaries.
