@@ -53,7 +53,7 @@ def test_feed_isolation_and_timestamp_order_are_enforced():
         engine.update(make_tick(1, 2001, source="feed-b"))
     other = IntegratedDecisionEngine()
     other.update(make_tick(0, 2000))
-    with pytest.raises(ValueError, match="chronologically"):
+    with pytest.raises(ValueError, match="chronological"):
         other.update(make_tick(0, 2001))
 
 
