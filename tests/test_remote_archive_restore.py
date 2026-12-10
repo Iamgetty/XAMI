@@ -126,6 +126,7 @@ def test_restore_refuses_wrong_kms_key_before_downloading(tmp_path):
     source = make_source(tmp_path / "source.db")
     client = VersionedFakeS3()
     published = publish(source, client)
+    client.get_calls.clear()
 
     with pytest.raises(PermissionError, match="expected customer-managed KMS"):
         restore(client, published, tmp_path / "recovered.db", kms_key_id="wrong-key")
