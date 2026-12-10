@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from app.data.archive_backup import backup_archive, verify_archive
+from app.data.archive_backup import backup_archive, restore_archive, verify_archive
 
 
 @dataclass(frozen=True, slots=True)
