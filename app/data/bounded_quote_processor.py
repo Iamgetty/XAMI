@@ -1,0 +1,93 @@
+"""Bounded, loss-visible handoff from quote ingestion to market intelligence.
+
+This is a synchronous pull-based queue. It applies backpressure rather than
+silently dropping events when the consumer falls behind. The raw archive must
+be the durable recovery source for messages rejected due to a full queue.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+from threading import Lock
+
+from app.data.one_second_aggregator import OneSecondAggregator
+from app.data.quote_contract import NormalizedQuote
+
+
+class EventQueueFull(RuntimeError):
+    """Raised when bounded pending capacity is exhausted; no event is discarded."""
+
+
+@dataclass(frozen=True, slots=True)
+class QueueStats:
+    capacity: int
+    pending: int
+    accepted: int
+    processed: int
+    rejected_full: int
+
+
+class BoundedQuoteProcessor:
+    """Bounded FIFO handoff with explicit backpressure and deterministic draining.
+
+    The queue is global across feeds; the downstream aggregator preserves
+    provider/feed isolation. A single lock serializes submission and processing
+    so an event cannot be processed twice by concurrent consumers.
+    """
+
+    def __init__(self, aggregator: OneSecondAggregator, *, capacity: int = 10_000):
+        if not isinstance(capacity, int) or isinstance(capacity, bool) or capacity < 1:
+            raise ValueError("capacity must be a positive integer")
+        self.aggregator = aggregator
+        self.capacity = capacity
+        self._pending: deque[NormalizedQuote] = deque()
+        self._lock = Lock()
+        self._accepted = 0
+        self._processed = 0
+        self._rejected_full = 0
+
+    def submit(self, quote: NormalizedQuote) -> None:
+        """Queue one validated quote or raise without evicting older events."""
+        with self._lock:
+            if len(self._pending) >= self.capacity:
+                self._rejected_full += 1
+                raise EventQueueFull(
+                    "pending quote capacity reached; event remains in raw archive for replay"
+                )
+            self._pending.append(quote)
+            self._accepted += 1
+
+    def process_one(self) -> bool:
+        """Process the oldest pending quote; return False when the queue is empty."""
+        with self._lock:
+            if not self._pending:
+                return False
+            quote = self._pending[0]
+            # Keep the head in place if the downstream processor raises.
+            self.aggregator.ingest(quote)
+            self._pending.popleft()
+            self._processed += 1
+            return True
+
+    def drain(self, *, max_events: int | None = None) -> int:
+        """Process up to max_events; None drains the current queue completely."""
+        if max_events is not None and (
+            not isinstance(max_events, int) or isinstance(max_events, bool) or max_events < 0
+        ):
+            raise ValueError("max_events must be a non-negative integer or None")
+        processed = 0
+        while max_events is None or processed < max_events:
+            if not self.process_one():
+                break
+            processed += 1
+        return processed
+
+    def stats(self) -> QueueStats:
+        with self._lock:
+            return QueueStats(
+                capacity=self.capacity,
+                pending=len(self._pending),
+                accepted=self._accepted,
+                processed=self._processed,
+                rejected_full=self._rejected_full,
+            )
