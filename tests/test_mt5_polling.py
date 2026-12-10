@@ -5,7 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.data.mt5_polling import MT5IncrementalTickCollector
-from app.data.mt5_readonly import MT5ReadOnlyQuoteSource\nfrom app.data.mt5_checkpoint import MT5CheckpointStore
+from app.data.mt5_readonly import MT5ReadOnlyQuoteSource
+from app.data.mt5_checkpoint import MT5CheckpointStore
 
 UTC = timezone.utc
 START = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
