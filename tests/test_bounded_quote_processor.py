@@ -104,3 +104,79 @@ def test_drain_limit_must_be_non_negative_integer_or_none(limit):
 def test_empty_drain_is_zero():
     processor = BoundedQuoteProcessor(OneSecondAggregator(), capacity=2)
     assert processor.drain() == 0
+
+
+def test_submission_is_not_blocked_by_slow_downstream_processing():
+    from threading import Event, Thread
+
+    entered = Event()
+    release = Event()
+
+    class BlockingAggregator:
+        def ingest(self, _quote):
+            entered.set()
+            assert release.wait(2)
+
+    processor = BoundedQuoteProcessor(BlockingAggregator(), capacity=2)
+    processor.submit(quote(1))
+    outcome = []
+
+    consumer = Thread(target=lambda: outcome.append(processor.process_one()))
+    consumer.start()
+    assert entered.wait(1)
+
+    # A producer must be able to append while downstream processing is blocked.
+    producer_done = Event()
+
+    def submit_second():
+        processor.submit(quote(2))
+        producer_done.set()
+
+    producer = Thread(target=submit_second)
+    producer.start()
+    assert producer_done.wait(1)
+    assert processor.stats().pending == 2
+
+    release.set()
+    consumer.join(2)
+    producer.join(2)
+    assert not consumer.is_alive()
+    assert not producer.is_alive()
+    assert outcome == [True]
+    assert processor.stats().pending == 1
+    assert processor.process_one()
+    assert processor.stats().processed == 2
+
+
+def test_only_one_consumer_can_process_the_same_head():
+    from threading import Event, Thread
+
+    entered = Event()
+    release = Event()
+    calls = []
+
+    class BlockingAggregator:
+        def ingest(self, item):
+            calls.append(item)
+            if len(calls) == 1:
+                entered.set()
+                assert release.wait(2)
+
+    processor = BoundedQuoteProcessor(BlockingAggregator(), capacity=2)
+    first = quote(1)
+    processor.submit(first)
+    outcomes = []
+    one = Thread(target=lambda: outcomes.append(processor.process_one()))
+    two = Thread(target=lambda: outcomes.append(processor.process_one()))
+    one.start()
+    assert entered.wait(1)
+    two.start()
+    release.set()
+    one.join(2)
+    two.join(2)
+
+    assert not one.is_alive() and not two.is_alive()
+    assert len(calls) == 1
+    assert outcomes.count(True) == 1
+    assert outcomes.count(False) == 1
+    assert processor.stats().processed == 1
