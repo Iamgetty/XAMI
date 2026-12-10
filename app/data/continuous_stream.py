@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+
 from app.data.bounded_quote_processor import BoundedQuoteProcessor, QueueStats
 
 from app.data.event_ingestion import IngestedQuote, Normalizer, RawFirstQuoteIngestor
@@ -51,6 +52,8 @@ class ContinuousXAUUSDStream:
         aggregator: OneSecondAggregator | None = None,
         health_monitor: FeedHealthMonitor | None = None,
     ) -> None:
+        if not isinstance(max_feeds, int) or isinstance(max_feeds, bool) or max_feeds < 1:
+            raise ValueError("max_feeds must be a positive integer")
         self.archive = archive
         self.aggregator = aggregator or OneSecondAggregator()
         self.processor = BoundedQuoteProcessor(
