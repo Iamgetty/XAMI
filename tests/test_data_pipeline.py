@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.data.csv_ingest import read_xauusd_csv
+from app.data.csv_ingest import iter_xauusd_csv, read_xauusd_csv
 from app.data.features import MultiHorizonFeatureEngine
 from app.data.quality import QualityConfig, TickQualityMonitor
 from app.data.replay import replay_ticks
@@ -44,6 +44,22 @@ def test_csv_ingestion_can_supply_source_outside_file(tmp_path):
     result = read_xauusd_csv(csv_file, default_source="broker-demo")
     assert result.accepted_count == 1
     assert result.ticks[0].source == "broker-demo"
+
+
+def test_csv_stream_yields_rows_incrementally(tmp_path):
+    csv_file = tmp_path / "quotes.csv"
+    csv_file.write_text(
+        "timestamp,bid,ask,source\n"
+        "2026-01-01T00:00:00Z,2000,2000.1,feed-a\n"
+        "bad-time,2000,2000.1,feed-a\n",
+        encoding="utf-8",
+    )
+    rows = iter_xauusd_csv(csv_file)
+    first = next(rows)
+    second = next(rows)
+    assert first.tick is not None
+    assert second.tick is None
+    assert second.line_number == 3
 
 
 def test_sqlite_store_is_idempotent_and_source_scoped(tmp_path):
