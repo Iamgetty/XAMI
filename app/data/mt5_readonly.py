@@ -63,6 +63,16 @@ class MT5ReadOnlyQuoteSource:
         source_timestamp = datetime.fromtimestamp(timestamp_ms // 1000, tz=timezone.utc).replace(
             microsecond=(timestamp_ms % 1000) * 1000
         )
+        # These are structured fields exposed by the MT5 terminal bridge,
+        # not original network-wire bytes. Keep them as provenance metadata;
+        # do not reinterpret broker tick volume as global market volume.
+        terminal_metadata = {
+            "time_msc": timestamp_ms,
+            "flags": self._field(tick, "flags"),
+            "last": self._field(tick, "last"),
+            "volume": self._field(tick, "volume"),
+            "volume_real": self._field(tick, "volume_real"),
+        }
         return NormalizedQuote(
             provider="Exness-MT5",
             feed_id=self.feed_id,
@@ -71,6 +81,7 @@ class MT5ReadOnlyQuoteSource:
             received_at=received_at,
             bid=self._field(tick, "bid"),
             ask=self._field(tick, "ask"),
+            raw_payload=terminal_metadata,
         )
 
     def read_latest(self) -> NormalizedQuote:
