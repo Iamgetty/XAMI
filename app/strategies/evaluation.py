@@ -8,6 +8,8 @@ from app.evaluation.engine import (
     CostAwareEvaluator, EvaluationConfig, EvaluationResult,
 )
 from app.models import Tick
+from app.evaluation.time_windows import TimeWalkForwardPlan
+from app.evaluation.walk_forward import WalkForwardPlan
 from app.strategies.baselines import BaselineConfig, generate_target_intents
 
 
@@ -30,7 +32,7 @@ class BaselineHoldoutResult:
 
 def evaluate_baseline_walk_forward(
     ticks: Sequence[Tick],
-    plan,
+    plan: WalkForwardPlan | TimeWalkForwardPlan,
     strategy: BaselineConfig,
     config: EvaluationConfig | None = None,
 ) -> tuple[BaselineFoldResult, ...]:
@@ -62,7 +64,7 @@ def evaluate_baseline_walk_forward(
 
 def evaluate_baseline_holdout(
     ticks: Sequence[Tick],
-    plan,
+    plan: WalkForwardPlan | TimeWalkForwardPlan,
     strategy: BaselineConfig,
     config: EvaluationConfig | None = None,
 ) -> BaselineHoldoutResult:
@@ -81,7 +83,7 @@ def evaluate_baseline_holdout(
     return BaselineHoldoutResult(strategy.name, start, end, result)
 
 
-def _validate_plan(ticks: Sequence[Tick], plan) -> None:
+def _validate_plan(ticks: Sequence[Tick], plan: WalkForwardPlan | TimeWalkForwardPlan) -> None:
     if len(ticks) != getattr(plan, "observation_count", None):
         raise ValueError("tick count does not match walk-forward plan")
     if not getattr(plan, "folds", None):
