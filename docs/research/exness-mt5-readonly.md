@@ -1,0 +1,40 @@
+# Exness MT5 read-only feed feasibility
+
+**Decision: proceed with an MT5-terminal read-only proof of concept; do not use the direct Exness Trading API for this MT5 account.**
+
+## Account-specific route
+The user reports an Exness account registered in Nigeria and connected through MetaTrader 5. Exness's current API help page says standard MetaTrader accounts cannot connect to the direct Exness Trading API; that API is for eligible Exness trading accounts.
+
+The viable first route is the official MetaTrader 5 Python integration attached to a running MT5 terminal already logged in to the Exness account. MQL5 documents Python interprocess integration with the terminal and exposes symbol_info, symbol_select, symbol_info_tick, copy_ticks_from and copy_ticks_range. Tick records expose time_msc, bid and ask.
+
+Official references:
+- Exness API eligibility: https://get.exness.help/hc/en-us/articles/27866287512476-Exness-API
+- MetaTrader 5 Python integration: https://www.mql5.com/en/docs/python_metatrader5
+- Tick history functions: https://www.mql5.com/en/book/advanced/python/python_copyticks
+- Latest tick function: https://www.mql5.com/en/book/advanced/python/python_symbols
+
+## Read-only adapter scaffold
+Added app/data/mt5_readonly.py. It accepts an injected MetaTrader5 Python module, reads symbol metadata and the latest XAUUSD tick, converts the provider's millisecond epoch timestamp to UTC, records local receive time, and returns the existing NormalizedQuote contract. It never invokes order/trade functions and does not require the optional MetaTrader5 package at module import time.
+
+The adapter currently insists the terminal symbol is exactly XAUUSD. It deliberately rejects XAUUSDm, XAUUSDc or other suffix variants until Exness instrument metadata and contract characteristics are checked.
+
+## Critical limitations
+- symbol_info_tick returns only the latest available tick, not an event queue. Polling can miss intermediate ticks if multiple updates arrive between polls. This is a connectivity/latency proof, not complete tick capture.
+- For historical ticks, evaluate copy_ticks_range / copy_ticks_from separately and verify actual timestamp precision, ordering, gaps and overlap behavior.
+- Exness's public Tick History help page describes a downloadable archive, but lists MT4 source servers. Availability and exact symbol/server coverage for this user's MT5 account must be confirmed in the Personal Area or with Exness support; do not assume the MT4 archive applies to MT5.
+- Exness direct API docs describe typical 100–500 ms price throttling. This is not a proven MT5 terminal cadence.
+- time_msc is timestamp resolution, not proof events arrive every millisecond.
+- MT5 quotes are broker-specific OTC/CFD pricing, not a consolidated global spot-gold tape or COMEX futures.
+- The MT5 Python bridge returns structured terminal observations, not the original provider network payload. Any archive representation must be labelled accordingly.
+- The collector likely runs on a Windows machine with MT5 installed and can forward normalized quotes to XAMI later through a separately authenticated ingestion channel.
+- No API key, password, investor password or account identifier is required in this adapter.
+
+## Next proof required
+1. Confirm the exact gold symbol shown in MT5 Market Watch (XAUUSD or a suffixed name).
+2. Confirm MT5 desktop can stay open and connected while a collector runs.
+3. Run a read-only probe to capture symbol metadata and a short tick sample with source time_msc and local receive timestamps.
+4. Measure update intervals, source-to-receive latency, duplicate timestamps and missed-event risk.
+5. Test historical tick retrieval on a small UTC interval and inspect actual records.
+6. Confirm the account's exact Exness legal entity/jurisdiction and data-use terms before retaining data for research/model development.
+
+No live order routing, order placement, modification, cancellation, credentials or trading automation are included.
