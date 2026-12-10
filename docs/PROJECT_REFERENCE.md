@@ -37,7 +37,7 @@ Risk veto can block any action. Missing, stale, invalid or conflicting data fail
 
 ## 7. Architecture
 - `app/`: API, market contracts, state baseline, risk veto and paper decision log.
-- `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay and causal tick features.
+- `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay, causal tick features and explicit dataset provenance/rights/checksum gates.
 - `app/behavior/`: causal descriptors, breakout state machine and offline labels.
 - `app/evaluation/`: cost-aware event-driven evaluation, quote-count and elapsed-time/session-aligned partitions, explicit future-label purging, fold-level stability/uncertainty summaries, and fixed-intent execution-cost sensitivity analysis.
 - `app/strategies/`: transparent, causal XAUUSD short-duration and longer-horizon movement-following research baselines, plus fold-isolated evaluation and paired execution-cost sensitivity across purged walk-forward plans.
@@ -83,7 +83,13 @@ Branch `xami/stability-analysis-m4`; draft PR https://github.com/Iamgetty/XAMI/p
 ### M4 follow-up — Execution-cost sensitivity analysis
 Branch `xami/cost-sensitivity-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/12. Replays fixed XAUUSD target intents across explicit slippage, commission, financing and spread-threshold scenario grids. Reports P&L, drawdown, fill/rejection and residual-exposure outcomes without regenerating signals. Exact implementation/test head `291812c3cfa80014f1b58bd555d68ae15bfdb276` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48561880282 (82 tests passed). Synthetic mechanics tests only; cost assumptions are hypothetical until calibrated to documented provider/broker terms. No empirical market-performance conclusion.
 
-### M4 follow-up — Fold-level baseline cost sensitivity\nBranch `xami/fold-cost-sensitivity-m4`; draft PR pending. Adds fold-level execution-cost sensitivity for each baseline separately. Target intents are generated once per fold and reused across every cost scenario; only walk-forward test windows are evaluated, never the reserved holdout. Synthetic mechanics tests only; no licensed historical data or empirical profitability evidence.\n\n## 9. Open dependencies
+### M4 follow-up — Fold-level baseline cost sensitivity
+Branch `xami/fold-cost-sensitivity-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/13. Adds fold-level execution-cost sensitivity for each baseline separately. Target intents are generated once per fold and reused across every cost scenario; only walk-forward test windows are evaluated, never the reserved holdout. Synthetic mechanics tests only; no licensed data or empirical profitability evidence.
+
+### M5 — Historical dataset provenance and free-source rights gate
+Branch `xami/dataset-provenance-m5`; draft PR https://github.com/Iamgetty/XAMI/pull/14. Adds validated dataset manifests, rights-status gating and SHA-256 verification. The checksum verifier now rejects absolute paths, parent-directory traversal and symlink escapes outside the configured dataset root; rights flags are type-checked. Exact code/test head `d5085b2fdabad724e4cf0d350ea25fba541d54b6` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48565322325. Free-source review: Dukascopy and derived archives are blocked under standard published terms absent written authorization; CarlosSilva1/Hugging Face is technically promising but upstream broker/feed identity and authority to grant CC BY 4.0 are unverified; goldprice.dev is daily-only on free tier; EV Trading Labs bars are also Dukascopy-derived. No dataset has been downloaded, approved or empirically evaluated. Detailed source review: `docs/datasets/acquisition-and-rights-review.md`.
+
+## 9. Open dependencies
 Acquire licensed historical XAUUSD bid/ask data with source/coverage metadata and provider-specific session calendars, timezone and daylight-saving rules. Calibrate spread, slippage, commission, financing and latency assumptions to documented provider/broker terms. Validate both baselines and the cost-sensitivity/stability reports on real data across regimes and sessions. Define and validate risk/abstention limits. Freeze all research choices before the untouched holdout is evaluated. Tie every CI claim to the exact tested commit/tree.
 
 ## 10. Mandatory PR and continuity protocol
@@ -91,3 +97,7 @@ Every PR links this reference, states purpose/scope/acceptance criteria, lists f
 
 ## 11. Current project truth
 XAMI is an XAUUSD-only movement-following market-intelligence research system. Both short and long horizons matter. Zero losses cannot be guaranteed. All work belongs in GitHub. No live broker execution is authorized.
+
+
+### M5 free-source rights review update
+Official Dukascopy website terms restrict downloads to personal, non-commercial use absent written agreement, prohibit automated scraping/data-mining without express written consent, and prohibit constructing a database from website information. Therefore the Dukascopy feed and third-party archives derived from it are **blocked for XAMI's automated research database unless written permission or a separate applicable licence is obtained**. The MIT licence on downloader/packaging code does not grant rights to the underlying data. CarlosSilva1/Hugging Face remains pending upstream broker authority verification; Crystal Ball's daily reference prices are not executable bid/ask quotes. No free dataset is currently approved for core empirical evaluation.
