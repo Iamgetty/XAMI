@@ -165,8 +165,8 @@ def test_replay_rejects_invalid_max_events(tmp_path, max_events):
 def test_replay_preserves_append_order_when_receive_time_moves_backwards(tmp_path):
     archive = RawEventStore(tmp_path / "out-of-order.db")
     checkpoints = ReplayCheckpointStore(tmp_path / "checkpoints.db")
-    later_time = START + timedelta(seconds=2)
-    earlier_time = START + timedelta(seconds=1)
+    later_time = START + timedelta(microseconds=200)
+    earlier_time = START + timedelta(microseconds=100)
     first_id = add_event(archive, 1, received_at=later_time)
     second_id = add_event(archive, 2, received_at=earlier_time)
 
@@ -181,8 +181,8 @@ def test_replay_preserves_append_order_when_receive_time_moves_backwards(tmp_pat
     assert report.checkpoint.received_at == earlier_time
 
     snapshot = aggregator.snapshot(
-        "p1", "gold", START.replace(microsecond=0) + timedelta(seconds=1),
-        created_at=START.replace(microsecond=0) + timedelta(seconds=3),
+        "p1", "gold", START.replace(microsecond=0),
+        created_at=START.replace(microsecond=0) + timedelta(seconds=1),
     )
     assert snapshot.event_count == 2
     assert "out_of_order_receive_timestamp" in snapshot.flags
