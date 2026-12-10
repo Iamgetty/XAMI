@@ -6,6 +6,7 @@ a ranking heuristic, not a calibrated probability of profit.
 from __future__ import annotations
 
 from collections import deque
+from datetime import datetime
 from dataclasses import dataclass
 from math import isfinite
 from typing import Literal
@@ -25,13 +26,13 @@ class DecisionConfig:
     short_min_persistence: float = 0.625
     long_min_persistence: float = 0.60
     max_spread_bps: float = 20.0
-    max_opposing_acceleration_bps: float = 1.5
+    max_opposing_last_move_bps: float = 1.5
 
     def __post_init__(self) -> None:
         if self.short_lookback < 2 or self.long_lookback <= self.short_lookback:
             raise ValueError("long_lookback must exceed short_lookback >= 2")
         for name in ("short_min_momentum_bps", "long_min_momentum_bps",
-                     "max_spread_bps", "max_opposing_acceleration_bps"):
+                     "max_spread_bps", "max_opposing_last_move_bps"):
             value = getattr(self, name)
             if not isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
@@ -43,7 +44,7 @@ class DecisionConfig:
 
 @dataclass(frozen=True)
 class DecisionSnapshot:
-    observed_at: object
+    observed_at: datetime
     source: str
     action: Action
     reason: str
@@ -148,10 +149,10 @@ class IntegratedDecisionEngine:
                 short_momentum, long_momentum, short_persistence, long_persistence,
                 spread_bps, "UNCONFIRMED_TREND", True)
 
-        # Last quote-to-quote move is a simple exhaustion warning, not a reversal model.
+        # Last quote-to-quote move is a simple opposing-move warning, not acceleration or a reversal model.
         recent = list(self._ticks)
         last_move = ((recent[-1].mid - recent[-2].mid) / recent[-2].mid) * 10_000
-        if last_move * short_direction < -self.config.max_opposing_acceleration_bps:
+        if last_move * short_direction < -self.config.max_opposing_last_move_bps:
             return self._decision(tick, "NO_TRADE",
                 "Latest movement sharply opposes the candidate direction.", 0.0,
                 short_momentum, long_momentum, short_persistence, long_persistence,
