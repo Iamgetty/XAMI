@@ -106,3 +106,12 @@ Code review found and fixed a cumulative-statistics bug: a successful poll previ
 Added an optional local SQLite checkpoint store for the MT5 incremental collector. Checkpoints are scoped by feed ID and exact XAUUSD symbol, use SQLite WAL with FULL synchronous commits, and store a versioned state including collector configuration, poll/source cursors, overlap fingerprints and cumulative success/failure totals. Restore validates the stored feed, symbol and collection configuration and is allowed only before the collector has polled. The collector exposes explicit save/load operations; the application must save only after downstream processing has committed to avoid checkpointing past uncommitted decisions.
 
 Important boundary: this checkpoint does not persist the decision engine's rolling tick window or decision history. Restoring it alone is not sufficient to resume decisions safely. A restarted paper engine must first be reconstructed from separately retained, authorized observations. The checkpoint is local single-host recovery support, not distributed coordination or a data archive. No credentials, real account data or trading methods are involved.
+
+
+## User-confirmed broker symbol: XAUUSDm
+
+The user confirmed the exact Exness MT5 Market Watch gold symbol is `XAUUSDm`. The adapter now separates this broker-facing symbol from XAMI's canonical research instrument `XAUUSD`. This mapping is not automatic: construction requires an explicit `MT5InstrumentSpecification` and each read rechecks the terminal's current metadata against it.
+
+The verified specification covers contract size, digits, point, trade tick size/value, minimum/maximum/step volume, base/profit/margin currencies, calculation mode and trade mode. Missing metadata or any mismatch fails closed before Market Watch selection or quote/history access. Normalized observations preserve `broker_symbol: XAUUSDm` and the verified specification in structured terminal metadata.
+
+No actual Exness values have been assumed or committed as defaults. The synthetic fixture values in tests are test-only and are not the user's contract specification. Next real-terminal verification remains: inspect `symbol_info("XAUUSDm")`, compare the fields with the applicable Exness contract specifications for the user's account entity, and only then construct the adapter with those verified values. No credentials, orders, or live execution are involved.
