@@ -5,12 +5,13 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class Tick(BaseModel):
-    """A single feed-observed XAUUSD bid/ask quote."""
+    """A single provider-labelled XAUUSD bid/ask quote."""
 
     symbol: Literal["XAUUSD"]
     timestamp: datetime
     bid: float = Field(gt=0, allow_inf_nan=False)
     ask: float = Field(gt=0, allow_inf_nan=False)
+    source: str = Field(default="unspecified", min_length=1, max_length=128)
 
     @field_validator("timestamp")
     @classmethod
