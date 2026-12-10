@@ -142,13 +142,18 @@ def backup_archive(store, destination: str | Path) -> ArchiveTransferReport:
 
     _reserve_destination(target)
     try:
-        with _connect(source) as source_db, sqlite3.connect(str(target), timeout=30.0) as target_db:
+        source_db = _connect(source)
+        target_db = sqlite3.connect(str(target), timeout=30.0)
+        try:
             source_db.backup(target_db, pages=256, sleep=0.01)
             # A backup should be a portable, standalone single-file database.
             mode = str(target_db.execute("PRAGMA journal_mode = DELETE").fetchone()[0]).lower()
             if mode != "delete":
                 raise RuntimeError(f"could not make backup standalone: journal_mode={mode}")
             target_db.commit()
+        finally:
+            target_db.close()
+            source_db.close()
         verified = verify_archive(target)
         return ArchiveTransferReport(
             source_path=str(source.resolve()),
@@ -171,15 +176,18 @@ def restore_archive(backup: str | Path, destination: str | Path) -> ArchiveTrans
     source_report = verify_archive(source)
     _reserve_destination(target)
     try:
-        with sqlite3.connect(str(source), timeout=30.0) as source_db, sqlite3.connect(
-            str(target), timeout=30.0
-        ) as target_db:
+        source_db = sqlite3.connect(str(source), timeout=30.0)
+        target_db = sqlite3.connect(str(target), timeout=30.0)
+        try:
             source_db.backup(target_db, pages=256, sleep=0.01)
             mode = str(target_db.execute("PRAGMA journal_mode = WAL").fetchone()[0]).lower()
             if mode != "wal":
                 raise RuntimeError(f"could not enable WAL on restored archive: journal_mode={mode}")
             target_db.execute("PRAGMA synchronous = FULL")
             target_db.commit()
+        finally:
+            target_db.close()
+            source_db.close()
         restored = verify_archive(target)
         if (
             restored.event_count != source_report.event_count
