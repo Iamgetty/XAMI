@@ -21,7 +21,7 @@ The original payload is archived before parsing and before queue submission. If 
 Feed health observes only successfully normalized and identity-validated observations; malformed payloads are archived but do not count as valid feed observations.
 
 ## Deliberate operating model
-This is an event-driven coordinator, not yet a fully autonomous background stream service. An external transport must push original provider bytes and receive timestamps. A caller or future worker explicitly invokes `process_pending`; no timer, background thread, network client, provider SDK, reconnect loop, heartbeat, scheduler or failover is started here.
+The coordinator now exposes an optional `start_worker`, `stop_worker` and `worker_snapshot` lifecycle around the bounded processor. The worker is created lazily, uses the existing wake-on-submit queue, and drains bounded batches. Manual `process_pending` is rejected while the owned worker thread is active, preventing two consumers from racing. `stop_worker(drain=True)` drains pending work; `drain=False` preserves it for restart. An external transport must still push original provider bytes and receive timestamps. No network client, provider SDK, reconnect loop, heartbeat, scheduler or failover is started here.
 
 The existing SQLite raw archive and in-memory bounded queue/aggregator remain research-stage components. Durable replay/checkpoints can reconstruct the current volatile aggregator after restart, but this coordinator does not automatically start replay or claim atomic exactly-once processing.
 
@@ -33,11 +33,11 @@ Synthetic integration tests cover archive-before-normalize behavior, queue drain
 
 ## Limitations / next work
 - No provider adapters or real feed connections.
-- No asynchronous worker, timer, process supervisor or graceful shutdown.
+- The worker is an in-process thread only; no process-level supervisor, provider transport, reconnect, heartbeat, timer-driven health checks or automatic replay-before-live orchestration.
 - No automatic replay scheduling after restart.
 - No persistent health-state store or operational alerting.
 - No production-grade archive/database throughput or retention service.
 - No empirical feed-latency calibration, predictive validation or profitability evidence.
 - No broker, order routing or live trading.
 
-Next engineering step: implement a supervised worker lifecycle around this coordinator, with bounded drain batches, wake-up/backoff, shutdown behavior and replay-before-new-events recovery; only then add a provider adapter after written data rights and exact XAUUSD coverage are approved.
+Next engineering step: make restart recovery automatic and safe by coordinating raw-archive replay/checkpoints before accepting new live events, with fault-injection tests around crashes between archive append, queue admission and aggregation. Then add a provider adapter only after written data rights and exact XAUUSD coverage are approved.
