@@ -218,3 +218,6 @@ Branch `xami/remote-archive-storage-m5`; implementation is a draft PR stacked on
 
 
 **Remote storage validation:** Exact application/test head `ccb76e3fac5eb6a26f012ebea06c888964754936` passed GitHub Actions XAMI CI run #255: https://github.com/Iamgetty/XAMI/actions/runs/48592106295 (255 tests passed, one existing Starlette/httpx deprecation warning). All remote-storage tests use an in-memory fake S3 client; this validates request policy and read-back behavior in the adapter but is not a real AWS integration test.
+
+
+**S3 version-pinning hardening:** Publication read-back now requires and downloads the exact VersionId returned by PutObject (or the existing matching object's VersionId), rather than reading whichever version is current at the key. This closes a race where a separate writer could publish another version between upload and read-back. Exact-head CI evidence is recorded in PR #37 after the hardening tests pass.
