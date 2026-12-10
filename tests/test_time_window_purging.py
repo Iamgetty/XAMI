@@ -34,7 +34,7 @@ def test_time_purge_rejects_too_short_training_window():
 def test_session_boundary_between_quotes_does_not_extend_training_past_cutoff():
     data=quotes(60,spacing=timedelta(hours=3))
     start=data[0].timestamp
-    boundaries=[start+timedelta(hours=10*i) for i in range(18)]
+    boundaries=[start+timedelta(hours=10*i) for i in range(19)]
     plan=build_time_walk_forward_plan(
         data,timedelta(hours=8),timedelta(hours=4),timedelta(hours=4),
         session_boundaries=boundaries,
