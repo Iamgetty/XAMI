@@ -41,26 +41,26 @@ def collector(responses, *, overlap=timedelta(seconds=5)):
 
 
 def test_first_poll_emits_all_rows_and_sets_cursor():
-    c, mt5 = collector([[tick(1796904000100), tick(1796904000200)]])
+    c, mt5 = collector([[tick(1796904009100), tick(1796904009200)]])
     end = START + timedelta(seconds=10)
     result = c.poll_once(end=end)
     assert len(result) == 2
-    assert c.latest_source_timestamp == datetime(2026, 12, 10, 12, 0, 0, 200000, tzinfo=UTC)
+    assert c.latest_source_timestamp == datetime(2026, 12, 10, 12, 0, 9, 200000, tzinfo=UTC)
     assert mt5.calls[0] == (START, end)
 
 
 def test_overlapping_poll_suppresses_old_rows_and_emits_new_row():
-    a, b = tick(1796904000100), tick(1796904000200)
-    c, mt5 = collector([[a, b], [a, b, tick(1796904000300)]])
+    a, b = tick(1796904009100), tick(1796904009200)
+    c, mt5 = collector([[a, b], [a, b, tick(1796904009300)]])
     c.poll_once(end=START + timedelta(seconds=10))
     result = c.poll_once(end=START + timedelta(seconds=11))
     assert len(result) == 1
-    assert result[0].source_timestamp == datetime(2026, 12, 10, 12, 0, 0, 300000, tzinfo=UTC)
+    assert result[0].source_timestamp == datetime(2026, 12, 10, 12, 0, 9, 300000, tzinfo=UTC)
     assert mt5.calls[1][0] == START + timedelta(seconds=5)
 
 
 def test_preserves_identical_events_with_same_timestamp_within_batch():
-    repeated = tick(1796904000100)
+    repeated = tick(1796904009100)
     c, _ = collector([[repeated, repeated], [repeated, repeated, repeated]])
     first = c.poll_once(end=START + timedelta(seconds=10))
     second = c.poll_once(end=START + timedelta(seconds=11))
@@ -69,7 +69,7 @@ def test_preserves_identical_events_with_same_timestamp_within_batch():
 
 
 def test_recovers_late_tick_inside_overlap_horizon():
-    early, late = tick(1796904000100), tick(1796904000150, 4200.11, 4200.21)
+    early, late = tick(1796904009100), tick(1796904009150, 4200.11, 4200.21)
     c, _ = collector([[early], [early, late]])
     c.poll_once(end=START + timedelta(seconds=10))
     recovered = c.poll_once(end=START + timedelta(seconds=11))
@@ -78,7 +78,7 @@ def test_recovers_late_tick_inside_overlap_horizon():
 
 
 def test_empty_first_poll_advances_query_anchor_and_can_recover_within_overlap():
-    c, mt5 = collector([[], [tick(1796904000100)]])
+    c, mt5 = collector([[], [tick(1796904009100)]])
     c.poll_once(end=START + timedelta(seconds=10))
     c.poll_once(end=START + timedelta(seconds=11))
     assert mt5.calls[1][0] == START + timedelta(seconds=5)
@@ -109,6 +109,6 @@ def test_rejects_ticks_outside_requested_window():
 
 
 def test_never_calls_trade_methods():
-    c, mt5 = collector([[tick(1796904000100)]])
+    c, mt5 = collector([[tick(1796904009100)]])
     c.poll_once(end=START + timedelta(seconds=10))
     assert mt5.calls
