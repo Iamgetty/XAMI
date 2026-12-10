@@ -78,3 +78,7 @@ Extended `MT5IncrementalTickCollector` with an immutable `last_metrics` snapshot
 The collector now fails closed when a query returns `max_ticks` rows: a full batch may be truncated by the terminal/API, so it does not advance its cursor or publish a successful metrics snapshot. The caller must retry with a smaller interval. This is conservative because the exact result-count ceiling and truncation semantics need validation against the MT5 bridge/server.
 
 Synthetic tests cover metrics arithmetic, monotonic duration, full-batch rejection without cursor advancement, and prior overlap behavior. These tests do not measure actual broker performance.
+
+
+## Cumulative bounded collection statistics
+The collector now exposes immutable `totals`, updated only after successful polls. The constant-size summary accumulates successful poll count, fetched/emitted/overlap-suppressed tick counts, total and maximum monotonic query duration, and the largest observed inter-tick gap. It stores no per-tick history in this metrics object. Failed/full-batch polls do not advance the successful totals. These metrics describe what MT5 returned, not independently verified feed completeness.
