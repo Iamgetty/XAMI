@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.evaluation.engine import EvaluationConfig
-from app.evaluation.time_windows import TimeWalkForwardPlan
+from app.evaluation.time_windows import build_time_walk_forward_plan
 from app.evaluation.walk_forward import build_walk_forward_plan
 from app.models import Tick
 from app.strategies.baselines import SHORT_DURATION_BASELINE, LONG_TREND_BASELINE
@@ -41,6 +41,29 @@ def test_fold_sensitivity_keeps_scenarios_paired_and_holdout_separate():
     assert summaries[0].folds[0].test_start == plan.folds[0].test_start
     assert summaries[0].total_net_pnl > summaries[1].total_net_pnl
     assert all(item.test_end <= plan.holdout_start for item in summaries[0].folds)
+
+
+def test_elapsed_time_plan_uses_the_same_fold_sensitivity_path():
+    data = quotes(180)
+    plan = build_time_walk_forward_plan(
+        data,
+        initial_train_duration=timedelta(minutes=70),
+        test_duration=timedelta(minutes=30),
+        step_duration=timedelta(minutes=30),
+        holdout_duration=timedelta(minutes=20),
+        purge_duration=timedelta(minutes=2),
+        embargo_duration=timedelta(minutes=1),
+    )
+    summaries = run_baseline_fold_cost_sensitivity(
+        data, plan, SHORT_DURATION_BASELINE,
+        slippage_bps=[0, 2],
+    )
+    assert len(summaries) == 2
+    assert all(item.fold_count == len(plan.folds) for item in summaries)
+    assert all(
+        item.test_end <= plan.holdout_start
+        for item in summaries[0].folds
+    )
 
 
 def test_short_and_long_horizons_are_reported_separately():
