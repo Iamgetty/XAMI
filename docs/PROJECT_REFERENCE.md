@@ -278,3 +278,8 @@ MQL5's official OnTick reference states that a NewTick event is not enqueued if 
 
 ### Cumulative MT5 collection statistics
 `MT5IncrementalTickCollector.totals` now exposes a constant-size immutable summary across successful polls: poll count, fetched/emitted/overlap-suppressed ticks, total/max monotonic query duration and largest observed inter-tick gap. Failed or potentially truncated polls do not update successful totals. These are terminal-returned observation metrics, not verified completeness or live cadence.
+
+
+
+### MT5 terminal metadata and collection failure telemetry
+The MT5 read-only adapter now preserves terminal-bridge time_msc, flags, last, volume and volume_real in structured quote metadata when present. These are parsed terminal fields, not original network-wire bytes; broker tick volume is not global OTC volume or executable depth. The incremental collector's bounded cumulative totals also track failed polls and the latest bounded failure type/message. Failed history synchronization, invalid/out-of-window responses and full-batch truncation safeguards do not advance the successful cursor or successful metrics. This adds observability only; there is no automatic reconnect/retry, no lossless-capture guarantee and no live source-to-receive latency measurement from historical query completion timestamps.
