@@ -262,3 +262,7 @@ Extended `app/data/mt5_readonly.py` with bounded `read_history(start, end, max_t
 
 ### MT5 timestamp precision hardening
 Changed MT5 epoch-millisecond conversion to integer seconds plus integer millisecond remainder, avoiding unnecessary floating-point conversion. This preserves the millisecond precision supplied by MT5 only; it makes no claim of sub-millisecond resolution or event cadence.
+
+
+### MT5 incremental polling collector
+Added `app/data/mt5_polling.py` with a caller-driven `MT5IncrementalTickCollector`. Each `poll_once(end=...)` fetches bounded `COPY_TICKS_ALL` history from a configurable overlap window (default five seconds), suppresses previously observed overlap rows with multiplicity-aware timestamp/bid/ask fingerprints, and can recover newly appearing ticks within that horizon. It rejects backward poll windows and out-of-window data. This is polling, not a lossless OnTick stream: events delayed beyond the overlap may be missed, and identical same-millisecond bid/ask events have no unique event ID in this adapter. Query completion time is not original event receive time. No background loop, terminal connection, credentials or trade methods are included. Synthetic tests cover overlap and late-arrival behavior.
