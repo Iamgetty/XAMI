@@ -8,6 +8,7 @@ open network connections or submit orders.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from threading import RLock
 from datetime import datetime
 
@@ -17,7 +18,23 @@ from app.data.event_ingestion import IngestedQuote, Normalizer, RawFirstQuoteIng
 from app.data.feed_health import FeedHealthMonitor, FeedHealthSnapshot
 from app.data.one_second_aggregator import OneSecondAggregator, QuoteSnapshot
 from app.data.raw_event_store import ApprovedRights, RawEventStore
+from app.data.archive_replay import ReplayReport, replay_feed
 from app.data.stream_worker import SupervisedQuoteWorker, WorkerSnapshot
+
+
+class RecoveryState(str, Enum):
+    REQUIRED = "RECOVERY_REQUIRED"
+    RECOVERING = "RECOVERING"
+    READY = "READY"
+    FAILED = "RECOVERY_FAILED"
+
+
+class StreamRecoveryError(RuntimeError):
+    """Recovery failed closed; live ingestion remains blocked."""
+
+    def __init__(self, message: str, reports: dict[tuple[str, str], ReplayReport]):
+        super().__init__(message)
+        self.reports = reports
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +87,8 @@ class ContinuousXAUUSDStream:
         self._worker_idle_wait_seconds = worker_idle_wait_seconds
         self._worker: SupervisedQuoteWorker | None = None
         self._lifecycle_lock = RLock()
+        self._recovery_state = RecoveryState.REQUIRED
+        self._live_ingestion_started = False
 
     def register_feed(
         self,
@@ -82,6 +101,9 @@ class ContinuousXAUUSDStream:
         rights_evidence_ref: str,
     ) -> FeedRegistration:
         key = self._key(provider, feed_id)
+        with self._lifecycle_lock:
+            if self._recovery_state is not RecoveryState.REQUIRED:
+                raise RuntimeError("feeds can only be registered before recovery")
         if key in self._ingestors:
             raise ValueError("provider/feed is already registered")
         if len(self._ingestors) >= self.max_feeds:
@@ -119,12 +141,63 @@ class ContinuousXAUUSDStream:
         *,
         received_at: datetime,
     ) -> IngestedQuote:
-        ingestor = self._ingestor(provider, feed_id)
+        with self._lifecycle_lock:
+            if self._recovery_state is not RecoveryState.READY:
+                raise RuntimeError("stream recovery must complete before live ingestion")
+            self._live_ingestion_started = True
+            ingestor = self._ingestor(provider, feed_id)
         return ingestor.ingest(raw_payload, received_at=received_at)
+
+    def recover(self, *, batch_size: int = 1_000) -> dict[tuple[str, str], ReplayReport]:
+        """Rebuild every registered feed before permitting any live ingestion.
+
+        Recovery is one-shot per stream instance and requires a fresh stream
+        coordinator/aggregator. Any rejected archived event fails the whole
+        activation closed; construct a new stream after investigating it.
+        """
+        with self._lifecycle_lock:
+            if self._recovery_state is not RecoveryState.REQUIRED:
+                raise RuntimeError("recovery can only run once on a fresh stream")
+            if not self._ingestors:
+                raise RuntimeError("register at least one feed before recovery")
+            stats = self.processor.stats()
+            if stats.accepted or stats.processed or stats.pending:
+                raise RuntimeError("recovery requires an unused queue and fresh aggregator")
+            self._recovery_state = RecoveryState.RECOVERING
+            reports: dict[tuple[str, str], ReplayReport] = {}
+            try:
+                for (provider, feed_id), ingestor in sorted(self._ingestors.items()):
+                    report = replay_feed(
+                        self.archive,
+                        provider=provider,
+                        feed_id=feed_id,
+                        normalizer=ingestor.normalizer,
+                        aggregator=self.aggregator,
+                        batch_size=batch_size,
+                    )
+                    reports[(provider, feed_id)] = report
+                    if report.rejected_events:
+                        raise StreamRecoveryError(
+                            f"recovery rejected {report.rejected_events} archived event(s) for {provider}/{feed_id}",
+                            reports,
+                        )
+            except Exception as exc:
+                self._recovery_state = RecoveryState.FAILED
+                if isinstance(exc, StreamRecoveryError):
+                    raise
+                raise StreamRecoveryError("stream recovery failed; live ingestion remains blocked", reports) from exc
+            self._recovery_state = RecoveryState.READY
+            return reports
+
+    def recovery_state(self) -> RecoveryState:
+        with self._lifecycle_lock:
+            return self._recovery_state
 
     def start_worker(self) -> WorkerSnapshot:
         """Start the coordinator-owned background consumer, or restart it."""
         with self._lifecycle_lock:
+            if self._recovery_state is not RecoveryState.READY:
+                raise RuntimeError("stream recovery must complete before starting worker")
             if self._worker is None:
                 self._worker = SupervisedQuoteWorker(
                     self.processor,
@@ -142,6 +215,8 @@ class ContinuousXAUUSDStream:
         with self._lifecycle_lock:
             if self._worker is None:
                 return True
+            if self._recovery_state is not RecoveryState.READY:
+                raise RuntimeError("stream recovery must complete before stopping worker")
             return self._worker.stop(drain=drain, timeout=timeout)
 
     def worker_snapshot(self) -> WorkerSnapshot | None:
@@ -152,6 +227,8 @@ class ContinuousXAUUSDStream:
     def process_pending(self, *, max_events: int | None = None) -> int:
         """Drain manually only while the coordinator-owned worker is inactive."""
         with self._lifecycle_lock:
+            if self._recovery_state is not RecoveryState.READY:
+                raise RuntimeError("stream recovery must complete before processing pending quotes")
             if self._worker is not None and self._worker.snapshot().thread_alive:
                 raise RuntimeError(
                     "background worker is active; stop it before manual queue draining"
