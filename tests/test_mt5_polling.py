@@ -34,34 +34,48 @@ class ScriptedMT5:
         return self.responses.pop(0)
 
 
-def collector(responses, *, overlap=timedelta(seconds=5)):
+def collector(responses, *, overlap=timedelta(seconds=5), max_ticks=100_000, monotonic=None):
     mt5 = ScriptedMT5(responses)
     source = MT5ReadOnlyQuoteSource(mt5, clock=lambda: START + timedelta(seconds=20))
-    return MT5IncrementalTickCollector(source, start=START, overlap=overlap), mt5
+    if monotonic is None:
+        monotonic = iter([100, 250]).__next__
+    return MT5IncrementalTickCollector(
+        source, start=START, overlap=overlap, max_ticks=max_ticks, monotonic_ns=monotonic
+    ), mt5
 
 
-def test_first_poll_emits_all_rows_and_sets_cursor():
+def test_first_poll_emits_all_rows_sets_cursor_and_metrics():
     c, mt5 = collector([[tick(1796904009100), tick(1796904009200)]])
     end = START + timedelta(seconds=10)
     result = c.poll_once(end=end)
     assert len(result) == 2
     assert c.latest_source_timestamp == datetime(2026, 12, 10, 12, 0, 9, 200000, tzinfo=UTC)
     assert mt5.calls[0] == (START, end)
+    assert c.last_metrics.fetched_count == 2
+    assert c.last_metrics.emitted_count == 2
+    assert c.last_metrics.overlap_suppressed_count == 0
+    assert c.last_metrics.query_duration_ns == 150
+    assert c.last_metrics.largest_observed_tick_gap == timedelta(milliseconds=100)
 
 
 def test_overlapping_poll_suppresses_old_rows_and_emits_new_row():
     a, b = tick(1796904009100), tick(1796904009200)
-    c, mt5 = collector([[a, b], [a, b, tick(1796904009300)]])
+    times = iter([0, 10, 20, 40])
+    c, mt5 = collector([[a, b], [a, b, tick(1796904009300)]], monotonic=times.__next__)
     c.poll_once(end=START + timedelta(seconds=10))
     result = c.poll_once(end=START + timedelta(seconds=11))
     assert len(result) == 1
     assert result[0].source_timestamp == datetime(2026, 12, 10, 12, 0, 9, 300000, tzinfo=UTC)
     assert mt5.calls[1][0] == START + timedelta(seconds=5)
+    assert c.last_metrics.fetched_count == 3
+    assert c.last_metrics.emitted_count == 1
+    assert c.last_metrics.overlap_suppressed_count == 2
 
 
 def test_preserves_identical_events_with_same_timestamp_within_batch():
     repeated = tick(1796904009100)
-    c, _ = collector([[repeated, repeated], [repeated, repeated, repeated]])
+    times = iter([0, 1, 2, 3])
+    c, _ = collector([[repeated, repeated], [repeated, repeated, repeated]], monotonic=times.__next__)
     first = c.poll_once(end=START + timedelta(seconds=10))
     second = c.poll_once(end=START + timedelta(seconds=11))
     assert len(first) == 2
@@ -70,7 +84,8 @@ def test_preserves_identical_events_with_same_timestamp_within_batch():
 
 def test_recovers_late_tick_inside_overlap_horizon():
     early, late = tick(1796904009100), tick(1796904009150, 4200.11, 4200.21)
-    c, _ = collector([[early], [early, late]])
+    times = iter([0, 1, 2, 3])
+    c, _ = collector([[early], [early, late]], monotonic=times.__next__)
     c.poll_once(end=START + timedelta(seconds=10))
     recovered = c.poll_once(end=START + timedelta(seconds=11))
     assert len(recovered) == 1
@@ -78,7 +93,8 @@ def test_recovers_late_tick_inside_overlap_horizon():
 
 
 def test_empty_first_poll_advances_query_anchor_and_can_recover_within_overlap():
-    c, mt5 = collector([[], [tick(1796904009100)]])
+    times = iter([0, 1, 2, 3])
+    c, mt5 = collector([[], [tick(1796904009100)]], monotonic=times.__next__)
     c.poll_once(end=START + timedelta(seconds=10))
     c.poll_once(end=START + timedelta(seconds=11))
     assert mt5.calls[1][0] == START + timedelta(seconds=5)
@@ -106,6 +122,14 @@ def test_rejects_ticks_outside_requested_window():
     c, _ = collector([[tick(1796903999000)]])
     with pytest.raises(RuntimeError, match="outside the requested"):
         c.poll_once(end=START + timedelta(seconds=10))
+
+
+def test_rejects_full_batch_as_potentially_truncated_without_advancing_cursor():
+    c, _ = collector([[tick(1796904009100), tick(1796904009200)]], max_ticks=2)
+    with pytest.raises(RuntimeError, match="interval may be truncated"):
+        c.poll_once(end=START + timedelta(seconds=10))
+    assert c.last_poll_end is None
+    assert c.last_metrics is None
 
 
 def test_never_calls_trade_methods():
