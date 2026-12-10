@@ -99,6 +99,8 @@ def test_replay_rejects_tampered_payload_and_continues(tmp_path):
     append(archive, stamp)
     append(archive, stamp + timedelta(milliseconds=1))
     with sqlite3.connect(path) as db:
+        # Simulate external file-level tampering, not a normal SQL caller.
+        db.execute("DROP TRIGGER raw_events_no_update")
         db.execute("UPDATE raw_provider_events SET payload=? WHERE event_id=1", (b"tampered",))
 
     report = replay_feed(
