@@ -185,7 +185,8 @@ class MT5IncrementalTickCollector:
             largest_observed_tick_gap=largest_gap,
         )
         previous_gap = self._totals.largest_observed_tick_gap
-        self._totals = MT5CollectionTotals(
+        self._totals = replace(
+            self._totals,
             successful_polls=self._totals.successful_polls + 1,
             fetched_count=self._totals.fetched_count + len(rows),
             emitted_count=self._totals.emitted_count + len(newly_observed),
