@@ -213,3 +213,106 @@ def publish_archive_to_s3(
             object_lock_mode="COMPLIANCE",
             already_present=already_present,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteRestoreReport:
+    bucket: str
+    key: str
+    version_id: str
+    destination_path: str
+    event_count: int
+    archive_sha256: str
+    object_sha256: str
+
+
+def restore_archive_from_s3(
+    client: Any,
+    *,
+    bucket: str,
+    key: str,
+    destination: str | Path,
+    kms_key_id: str,
+) -> RemoteRestoreReport:
+    """Download one protected S3 object, verify it, then restore to a new DB path.
+
+    The exact S3 version is pinned from HeadObject. The remote object and source
+    are never modified. The local destination must not already exist.
+    """
+    if not isinstance(bucket, str) or not bucket.strip():
+        raise ValueError("S3 bucket is required")
+    if not isinstance(key, str) or not key.strip():
+        raise ValueError("S3 object key is required")
+    if not isinstance(kms_key_id, str) or not kms_key_id.strip():
+        raise ValueError("expected customer-managed KMS key ID is required")
+
+    _assert_bucket_protections(client, bucket)
+    head = client.head_object(Bucket=bucket, Key=key)
+    version_id = head.get("VersionId")
+    if not isinstance(version_id, str) or not version_id or version_id == "null":
+        raise ValueError("remote archive must have a concrete version ID")
+    if head.get("ServerSideEncryption") != "aws:kms" or head.get("SSEKMSKeyId") != kms_key_id:
+        raise PermissionError("remote archive is not protected by the expected customer-managed KMS key")
+    if head.get("ObjectLockMode") != "COMPLIANCE" or head.get("ObjectLockRetainUntilDate") is None:
+        raise PermissionError("remote archive is missing COMPLIANCE retention metadata")
+
+    metadata = head.get("Metadata", {})
+    expected_archive_sha = metadata.get("xami-archive-sha256")
+    expected_object_sha = metadata.get("xami-object-sha256")
+    expected_count_text = metadata.get("xami-event-count")
+    if (
+        not isinstance(expected_archive_sha, str)
+        or len(expected_archive_sha) != 64
+        or not isinstance(expected_object_sha, str)
+        or len(expected_object_sha) != 64
+        or not isinstance(expected_count_text, str)
+        or not expected_count_text.isdigit()
+    ):
+        raise ValueError("remote archive metadata is incomplete or invalid")
+    expected_count = int(expected_count_text)
+
+    with tempfile.TemporaryDirectory(prefix="xami-s3-restore-") as directory:
+        downloaded = Path(directory) / "remote-archive.sqlite"
+        response = client.get_object(Bucket=bucket, Key=key, VersionId=version_id)
+        body = response["Body"]
+        digest = hashlib.sha256()
+        size = 0
+        try:
+            with downloaded.open("wb") as output:
+                if hasattr(body, "iter_chunks"):
+                    iterator = body.iter_chunks(chunk_size=8 * 1024 * 1024)
+                else:
+                    iterator = iter(lambda: body.read(8 * 1024 * 1024), b"")
+                for chunk in iterator:
+                    if chunk:
+                        digest.update(chunk)
+                        size += len(chunk)
+                        output.write(chunk)
+        finally:
+            if hasattr(body, "close"):
+                body.close()
+
+        actual_object_sha = digest.hexdigest()
+        if actual_object_sha != expected_object_sha:
+            raise ValueError("downloaded S3 archive byte checksum mismatch")
+        content_length = head.get("ContentLength")
+        if content_length is not None and size != int(content_length):
+            raise ValueError("downloaded S3 archive size does not match object metadata")
+
+        verified = verify_archive(downloaded)
+        if verified.archive_sha256 != expected_archive_sha:
+            raise ValueError("downloaded S3 archive logical digest mismatch")
+        if verified.event_count != expected_count:
+            raise ValueError("downloaded S3 archive event count mismatch")
+
+        restored = restore_archive(downloaded, destination)
+
+    return RemoteRestoreReport(
+        bucket=bucket,
+        key=key,
+        version_id=version_id,
+        destination_path=restored.destination_path,
+        event_count=restored.event_count,
+        archive_sha256=restored.archive_sha256,
+        object_sha256=actual_object_sha,
+    )
