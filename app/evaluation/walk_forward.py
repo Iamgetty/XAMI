@@ -165,6 +165,13 @@ def evaluate_untouched_holdout(
 def _validate_plan_data(ticks: Sequence[Tick], plan: WalkForwardPlan) -> None:
     if len(ticks) != plan.observation_count:
         raise ValueError("tick count does not match the partition plan")
-    if any(not isinstance(index, int) or index < 0 or index >= len(ticks)
-           for index in range(len(ticks))):
-        raise ValueError("invalid observation indexes")
+    if not ticks:
+        raise ValueError("partition data cannot be empty")
+    source = ticks[0].source
+    previous_timestamp = None
+    for tick in ticks:
+        if tick.symbol != "XAUUSD" or tick.source != source:
+            raise ValueError("partition data must be one XAUUSD provider stream")
+        if previous_timestamp is not None and tick.timestamp <= previous_timestamp:
+            raise ValueError("partition data must be strictly chronological")
+        previous_timestamp = tick.timestamp
