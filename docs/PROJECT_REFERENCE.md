@@ -274,3 +274,7 @@ MQL5's official OnTick reference states that a NewTick event is not enqueued if 
 
 ### MT5 polling telemetry and fail-closed batch handling
 `MT5IncrementalTickCollector` now exposes `last_metrics` after successful polls: queried interval, monotonic query duration, fetched/emitted/overlap-suppressed counts, and largest observed gap between distinct source timestamps. The observed gap is diagnostic only, not evidence of missing events. If a query returns exactly `max_ticks`, the collector fails closed without advancing its cursor because the batch may be truncated; callers should retry using a smaller interval. Synthetic tests cover these behaviors. No broker cadence or completeness claim is made.
+
+
+### Cumulative MT5 collection statistics
+`MT5IncrementalTickCollector.totals` now exposes a constant-size immutable summary across successful polls: poll count, fetched/emitted/overlap-suppressed ticks, total/max monotonic query duration and largest observed inter-tick gap. Failed or potentially truncated polls do not update successful totals. These are terminal-returned observation metrics, not verified completeness or live cadence.
