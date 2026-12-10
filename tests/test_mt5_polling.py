@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.data.mt5_polling import MT5IncrementalTickCollector
-from app.data.mt5_readonly import MT5ReadOnlyQuoteSource
+from app.data.mt5_readonly import MT5ReadOnlyQuoteSource\nfrom app.data.mt5_checkpoint import MT5CheckpointStore
 
 UTC = timezone.utc
 START = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
@@ -211,3 +211,56 @@ def test_successful_poll_preserves_prior_failure_totals():
     assert c.totals.failed_polls == 1
     assert c.totals.successful_polls == 1
     assert c.totals.last_failure_type == "RuntimeError"
+
+
+def test_checkpoint_store_restores_overlap_deduplication_and_cumulative_totals(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "mt5-checkpoints.sqlite")
+    first, _ = collector([[tick(1796904009100), tick(1796904009200)]])
+    first.poll_once(end=START + timedelta(seconds=10))
+    first.save_checkpoint(store)
+
+    resumed, mt5 = collector([[
+        tick(1796904009100), tick(1796904009200), tick(1796904009300)
+    ]])
+    assert resumed.load_checkpoint(store) is True
+    assert resumed.last_poll_end == START + timedelta(seconds=10)
+    assert resumed.totals.successful_polls == 1
+    emitted = resumed.poll_once(end=START + timedelta(seconds=11))
+    assert len(emitted) == 1
+    assert emitted[0].source_timestamp == datetime(
+        2026, 12, 10, 12, 0, 9, 300000, tzinfo=UTC
+    )
+    assert resumed.totals.successful_polls == 2
+    assert resumed.totals.emitted_count == 3
+    assert mt5.calls[0][0] == START + timedelta(seconds=4, milliseconds=200)
+
+
+def test_checkpoint_rejects_feed_or_configuration_mismatch(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "mt5-checkpoints.sqlite")
+    first, _ = collector([[]])
+    first.poll_once(end=START + timedelta(seconds=10))
+    first.save_checkpoint(store)
+
+    other_mt5 = ScriptedMT5([])
+    other_source = MT5ReadOnlyQuoteSource(other_mt5, feed_id="different-feed")
+    other = MT5IncrementalTickCollector(other_source, start=START)
+    with pytest.raises(ValueError, match="configuration mismatch"):
+        other.load_checkpoint(store)
+
+
+def test_checkpoint_restore_only_allowed_before_collector_has_polled(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "mt5-checkpoints.sqlite")
+    c, _ = collector([[]])
+    c.poll_once(end=START + timedelta(seconds=10))
+    c.save_checkpoint(store)
+    with pytest.raises(RuntimeError, match="fresh collector"):
+        c.load_checkpoint(store)
+
+
+def test_checkpoint_store_is_scoped_to_feed_and_xauusd(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "mt5-checkpoints.sqlite")
+    store.save(feed_id="exness-mt5", symbol="XAUUSD", state={"version": 1})
+    assert store.load(feed_id="exness-mt5", symbol="XAUUSD") == {"version": 1}
+    assert store.load(feed_id="other-feed", symbol="XAUUSD") is None
+    with pytest.raises(ValueError, match="exact XAUUSD"):
+        store.save(feed_id="exness-mt5", symbol="XAUUSDm", state={})
