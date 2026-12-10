@@ -261,3 +261,24 @@ def test_reusing_archive_event_id_with_different_quote_content_fails(tmp_path):
     assert aggregator.ingest_archived(77, original) is True
     with pytest.raises(ValueError, match="different quote content"):
         aggregator.ingest_archived(77, conflicting)
+
+
+def test_archive_event_id_deduplication_window_is_bounded(tmp_path):
+    from datetime import timedelta
+    from app.data.quote_contract import NormalizedQuote
+
+    aggregator = OneSecondAggregator(
+        retention=timedelta(seconds=1), max_events_per_feed=1
+    )
+
+    def quote_at(received):
+        return NormalizedQuote(
+            provider="p1", feed_id="gold", instrument="XAUUSD",
+            source_timestamp=received, received_at=received,
+            bid=Decimal("2000.10"), ask=Decimal("2000.20"),
+        )
+
+    aggregator.ingest_archived(1, quote_at(START))
+    aggregator.ingest_archived(2, quote_at(START + timedelta(seconds=2)))
+    assert len(aggregator._seen_archive_events[("p1", "gold")]) == 1
+    assert list(aggregator._archive_event_order[("p1", "gold")]) == [2]
