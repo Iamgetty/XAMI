@@ -137,3 +137,19 @@ def test_never_calls_trade_methods():
     c, mt5 = collector([[tick(1796904009100)]])
     c.poll_once(end=START + timedelta(seconds=10))
     assert mt5.calls
+
+
+def test_cumulative_collection_totals_are_constant_memory_and_aggregate_successful_polls():
+    a, b = tick(1796904009100), tick(1796904009200)
+    times = iter([0, 5, 10, 30])
+    c, _ = collector([[a, b], [a, b, tick(1796904009300)]], monotonic=times.__next__)
+    c.poll_once(end=START + timedelta(seconds=10))
+    c.poll_once(end=START + timedelta(seconds=11))
+    totals = c.totals
+    assert totals.successful_polls == 2
+    assert totals.fetched_count == 5
+    assert totals.emitted_count == 3
+    assert totals.overlap_suppressed_count == 2
+    assert totals.total_query_duration_ns == 25
+    assert totals.max_query_duration_ns == 20
+    assert totals.largest_observed_tick_gap == timedelta(milliseconds=100)
