@@ -139,4 +139,4 @@ class RawEventReplayService:
             raise ValueError("normalized receive timestamp differs from archived receive time")
         if event.source_timestamp is not None and quote.source_timestamp != event.source_timestamp:
             raise ValueError("normalized source timestamp differs from archived source timestamp")
-        self.aggregator.ingest(quote)
+        self.aggregator.ingest_archived(event.event_id, quote)

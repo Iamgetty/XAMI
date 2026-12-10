@@ -97,6 +97,11 @@ class OneSecondAggregator:
         self._event_flags: dict[tuple[str, str, datetime], set[str]] = {}
         self._event_count: dict[tuple[str, str], int] = {}
         self._retained_from: dict[tuple[str, str], datetime] = {}
+        # Archive event IDs are retained for this aggregator lifetime. Their
+        # count is bounded by max_events_per_feed; this makes checkpoint-save
+        # retries idempotent without collapsing legitimate identical quotes.
+        self._seen_archive_events: dict[tuple[str, str], dict[int, NormalizedQuote]] = {}
+        self._archive_event_order: dict[tuple[str, str], deque[int]] = {}
 
     def _prune(self, key: tuple[str, str], watermark: datetime) -> None:
         cutoff = watermark - self.retention
@@ -165,6 +170,34 @@ class OneSecondAggregator:
                     expired_id = order.popleft()
                     seen.discard(expired_id)
                     self._sequence_history_truncated.add(key)
+
+
+    def ingest_archived(self, event_id: int, quote: NormalizedQuote) -> bool:
+        """Ingest one archived event idempotently within this aggregator session.
+
+        Returns False for a repeated event ID with identical normalized content
+        while that ID remains in the bounded per-feed deduplication window.
+        Reusing an event ID for different content is an integrity error. Distinct
+        archive IDs are always distinct observations, even when quote prices and
+        payloads are identical. A fresh aggregator rebuilds from the archive.
+        """
+        if not isinstance(event_id, int) or isinstance(event_id, bool) or event_id < 1:
+            raise ValueError("archive event_id must be a positive integer")
+        key = (quote.provider, quote.feed_id)
+        seen = self._seen_archive_events.setdefault(key, {})
+        previous = seen.get(event_id)
+        if previous is not None:
+            if previous != quote:
+                raise ValueError("archive event_id was replayed with different quote content")
+            return False
+        self.ingest(quote)
+        seen[event_id] = quote
+        order = self._archive_event_order.setdefault(key, deque())
+        order.append(event_id)
+        if len(order) > self.max_events_per_feed:
+            expired_id = order.popleft()
+            seen.pop(expired_id, None)
+        return True
 
     def snapshot(
         self,
