@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from threading import Event
+from time import sleep
 
 import pytest
 
@@ -98,7 +99,7 @@ def test_downstream_failure_marks_worker_failed_and_keeps_queue_head():
     for _ in range(100):
         if worker.snapshot().state is WorkerState.FAILED:
             break
-        failed.wait(0.001)
+        sleep(0.001)
     state = worker.snapshot()
     assert state.state is WorkerState.FAILED
     assert "injected downstream fault" in state.last_error
