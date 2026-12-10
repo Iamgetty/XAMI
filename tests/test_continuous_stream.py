@@ -60,6 +60,7 @@ def build(tmp_path, *, queue_capacity=10, max_feeds=4, aggregator=None):
         rights_status="research_approved",
         rights_evidence_ref="approved-data-contract",
     )
+    stream.recover()
     return archive, stream
 
 
@@ -101,6 +102,7 @@ def test_stream_feed_isolation_with_shared_bounded_queue(tmp_path):
             rights_status="research_approved",
             rights_evidence_ref="approved-data-contract",
         )
+    stream.recover()
     stream.ingest("broker-a", "gold-a", make_payload(T0), received_at=T0)
     later = T0 + timedelta(milliseconds=1)
     stream.ingest("broker-b", "gold-b", make_payload(later), received_at=later)
@@ -281,3 +283,87 @@ def test_coordinator_rejects_manual_drain_while_worker_is_active(tmp_path):
             stream.process_pending()
     finally:
         assert stream.stop_worker(drain=True, timeout=2)
+
+
+def test_recovery_rebuilds_prior_archive_before_live_ingestion(tmp_path):
+    from app.data.continuous_stream import RecoveryState
+
+    archive = RawEventStore(tmp_path / "restart.sqlite")
+    earlier = T0 - timedelta(seconds=1)
+    archived_payload = make_payload(earlier)
+    archive.append(
+        provider="broker-a", feed_id="spot-gold", instrument="XAUUSD",
+        market_type="spot_otc", received_at=earlier, payload=archived_payload,
+        rights_status="research_approved", rights_evidence_ref="approved-data-contract",
+    )
+    stream = ContinuousXAUUSDStream(archive=archive)
+    stream.register_feed(
+        provider="broker-a", feed_id="spot-gold",
+        normalizer=JsonNormalizer("broker-a", "spot-gold"),
+        market_type="spot_otc", rights_status="research_approved",
+        rights_evidence_ref="approved-data-contract",
+    )
+
+    assert stream.recovery_state() is RecoveryState.REQUIRED
+    with pytest.raises(RuntimeError, match="recovery must complete"):
+        stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
+
+    reports = stream.recover(batch_size=1)
+    assert reports[("broker-a", "spot-gold")].restored_quotes == 1
+    assert stream.recovery_state() is RecoveryState.READY
+    # Historical quote is reconstructed; live quote is then admitted normally.
+    stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
+    assert stream.process_pending() == 1
+    snapshot = stream.snapshot(
+        "broker-a", "spot-gold", earlier.replace(microsecond=0),
+        created_at=earlier.replace(microsecond=0) + timedelta(seconds=1),
+    )
+    assert snapshot.event_count == 1
+
+
+def test_recovery_fails_closed_on_bad_archive_and_never_activates(tmp_path):
+    from app.data.continuous_stream import RecoveryState, StreamRecoveryError
+
+    archive = RawEventStore(tmp_path / "bad-restart.sqlite")
+    archive.append(
+        provider="broker-a", feed_id="spot-gold", instrument="XAUUSD",
+        market_type="spot_otc", received_at=T0, payload=b"{bad-json",
+        rights_status="research_approved", rights_evidence_ref="approved-data-contract",
+    )
+    stream = ContinuousXAUUSDStream(archive=archive)
+    stream.register_feed(
+        provider="broker-a", feed_id="spot-gold",
+        normalizer=JsonNormalizer("broker-a", "spot-gold"),
+        market_type="spot_otc", rights_status="research_approved",
+        rights_evidence_ref="approved-data-contract",
+    )
+
+    with pytest.raises(StreamRecoveryError) as error:
+        stream.recover()
+    assert error.value.reports[("broker-a", "spot-gold")].rejected_event_ids == (1,)
+    assert stream.recovery_state() is RecoveryState.FAILED
+    with pytest.raises(RuntimeError, match="recovery must complete"):
+        stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
+    with pytest.raises(RuntimeError, match="only run once"):
+        stream.recover()
+
+
+def test_recovery_requires_fresh_empty_queue_and_all_feed_registration_first(tmp_path):
+    archive = RawEventStore(tmp_path / "recovery-order.sqlite")
+    stream = ContinuousXAUUSDStream(archive=archive)
+    with pytest.raises(RuntimeError, match="register at least one"):
+        stream.recover()
+    stream.register_feed(
+        provider="broker-a", feed_id="spot-gold",
+        normalizer=JsonNormalizer("broker-a", "spot-gold"),
+        market_type="spot_otc", rights_status="research_approved",
+        rights_evidence_ref="approved-data-contract",
+    )
+    stream.recover()
+    with pytest.raises(RuntimeError, match="only run once"):
+        stream.register_feed(
+            provider="broker-b", feed_id="another-gold",
+            normalizer=JsonNormalizer("broker-b", "another-gold"),
+            market_type="spot_otc", rights_status="research_approved",
+            rights_evidence_ref="approved-data-contract",
+        )
