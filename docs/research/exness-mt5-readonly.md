@@ -38,3 +38,13 @@ The adapter currently insists the terminal symbol is exactly XAUUSD. It delibera
 6. Confirm the account's exact Exness legal entity/jurisdiction and data-use terms before retaining data for research/model development.
 
 No live order routing, order placement, modification, cancellation, credentials or trading automation are included.
+
+## Historical tick retrieval scaffold
+
+Extended `app/data/mt5_readonly.py` with `read_history(start, end, max_ticks=100_000)`. It calls the official MT5 bridge's `copy_ticks_range` using `COPY_TICKS_ALL`, requires an explicit timezone-aware UTC-convertible interval, validates the exact symbol first, enforces a returned-row ceiling, preserves equal-millisecond timestamps, and rejects out-of-order rows rather than sorting them. Each historical row is stamped with the local time the range query completed; this is **retrieval completion time**, not the original live receive time.
+
+The row ceiling is a post-response safety check: MT5 has already materialized the returned array before Python can inspect its length. Keep requested intervals short enough to bound memory, and split large research windows into explicitly managed time slices. Empty ranges return an empty tuple. Terminal errors, missing millisecond timestamps and invalid quotes fail closed through the shared NormalizedQuote contract.
+
+Synthetic tests cover valid history, equal timestamps, empty results, invalid intervals/limits, over-limit results, terminal errors, ordering and read-only method boundaries.
+
+**Not yet solved:** this does not prove that the MT5 terminal supplies complete tick history for the account/symbol; nor does it reconstruct the original live receive timestamp, raw wire payload or provider sequence ID. Historical batch retrieval cannot be used as evidence of live event cadence. No historical records have been downloaded from the user's account.
