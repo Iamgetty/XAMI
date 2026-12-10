@@ -1,5 +1,8 @@
 import json
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from decimal import Decimal
 
 import pytest
@@ -387,3 +390,46 @@ def test_recovery_requires_fresh_empty_queue_and_all_feed_registration_first(tmp
             market_type="spot_otc", rights_status="research_approved",
             rights_evidence_ref="approved-data-contract",
         )
+
+
+def test_new_stream_reconstructs_archive_after_writer_process_crashes(tmp_path):
+    database = tmp_path / "restart-recovery.sqlite"
+    payload = make_payload(T0)
+    script = """
+import os, sys
+from datetime import datetime
+from app.data.raw_event_store import RawEventStore
+payload = bytes.fromhex(sys.argv[2])
+decoded = __import__("json").loads(payload)
+store = RawEventStore(sys.argv[1])
+store.append(
+    provider="broker-a", feed_id="spot-gold", instrument="XAUUSD",
+    market_type="spot_otc",
+    source_timestamp=datetime.fromisoformat(decoded["source_timestamp"]),
+    received_at=datetime.fromisoformat(decoded["received_at"]),
+    payload=payload, rights_status="research_approved",
+    rights_evidence_ref="approved-data-contract",
+)
+os._exit(25)
+"""
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [sys.executable, "-c", script, str(database), payload.hex()], cwd=root
+    )
+    assert result.returncode == 25
+
+    archive = RawEventStore(database)
+    restarted = ContinuousXAUUSDStream(archive=archive)
+    restarted.register_feed(
+        provider="broker-a", feed_id="spot-gold",
+        normalizer=JsonNormalizer("broker-a", "spot-gold"),
+        market_type="spot_otc", rights_status="research_approved",
+        rights_evidence_ref="approved-data-contract",
+    )
+    reports = restarted.recover(batch_size=1)
+    assert reports[("broker-a", "spot-gold")].replayed_events == 1
+    snapshot = restarted.snapshot(
+        "broker-a", "spot-gold", T0.replace(microsecond=0),
+        created_at=T0.replace(microsecond=0) + timedelta(seconds=1),
+    )
+    assert snapshot.event_count == 1
