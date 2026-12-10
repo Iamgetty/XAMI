@@ -2,12 +2,13 @@
 
 The transport boundary pushes original provider bytes into this coordinator.
 This module owns feed registration, raw-first ingestion, health observation,
-bounded queueing and explicit draining. It does not open network connections,
-create background threads or submit orders.
+bounded queueing and an optional supervised in-process consumer. It does not
+open network connections or submit orders.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from threading import RLock
 from datetime import datetime
 
 from app.data.bounded_quote_processor import BoundedQuoteProcessor, QueueStats
@@ -16,6 +17,7 @@ from app.data.event_ingestion import IngestedQuote, Normalizer, RawFirstQuoteIng
 from app.data.feed_health import FeedHealthMonitor, FeedHealthSnapshot
 from app.data.one_second_aggregator import OneSecondAggregator, QuoteSnapshot
 from app.data.raw_event_store import ApprovedRights, RawEventStore
+from app.data.stream_worker import SupervisedQuoteWorker, WorkerSnapshot
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +53,8 @@ class ContinuousXAUUSDStream:
         max_feeds: int = 32,
         aggregator: OneSecondAggregator | None = None,
         health_monitor: FeedHealthMonitor | None = None,
+        worker_batch_size: int = 500,
+        worker_idle_wait_seconds: float = 1.0,
     ) -> None:
         if not isinstance(max_feeds, int) or isinstance(max_feeds, bool) or max_feeds < 1:
             raise ValueError("max_feeds must be a positive integer")
@@ -62,6 +66,10 @@ class ContinuousXAUUSDStream:
         self.health = health_monitor or FeedHealthMonitor(max_feeds=max_feeds)
         self.max_feeds = max_feeds
         self._ingestors: dict[tuple[str, str], RawFirstQuoteIngestor] = {}
+        self._worker_batch_size = worker_batch_size
+        self._worker_idle_wait_seconds = worker_idle_wait_seconds
+        self._worker: SupervisedQuoteWorker | None = None
+        self._lifecycle_lock = RLock()
 
     def register_feed(
         self,
@@ -114,9 +122,41 @@ class ContinuousXAUUSDStream:
         ingestor = self._ingestor(provider, feed_id)
         return ingestor.ingest(raw_payload, received_at=received_at)
 
+    def start_worker(self) -> WorkerSnapshot:
+        """Start the coordinator-owned background consumer, or restart it."""
+        with self._lifecycle_lock:
+            if self._worker is None:
+                self._worker = SupervisedQuoteWorker(
+                    self.processor,
+                    batch_size=self._worker_batch_size,
+                    idle_wait_seconds=self._worker_idle_wait_seconds,
+                    thread_name="xami-continuous-stream-worker",
+                )
+            self._worker.start()
+            return self._worker.snapshot()
+
+    def stop_worker(
+        self, *, drain: bool = True, timeout: float | None = 10.0
+    ) -> bool:
+        """Stop the owned worker; optionally preserve pending quotes for restart."""
+        with self._lifecycle_lock:
+            if self._worker is None:
+                return True
+            return self._worker.stop(drain=drain, timeout=timeout)
+
+    def worker_snapshot(self) -> WorkerSnapshot | None:
+        """Return worker lifecycle metrics, or None before the worker is created."""
+        with self._lifecycle_lock:
+            return self._worker.snapshot() if self._worker is not None else None
+
     def process_pending(self, *, max_events: int | None = None) -> int:
-        """Deterministically drain queued observations; no implicit timer exists."""
-        return self.processor.drain(max_events=max_events)
+        """Drain manually only while the coordinator-owned worker is inactive."""
+        with self._lifecycle_lock:
+            if self._worker is not None and self._worker.snapshot().thread_alive:
+                raise RuntimeError(
+                    "background worker is active; stop it before manual queue draining"
+                )
+            return self.processor.drain(max_events=max_events)
 
     def queue_stats(self) -> QueueStats:
         return self.processor.stats()
