@@ -32,6 +32,17 @@ class MTPollMetrics:
     largest_observed_tick_gap: timedelta | None
 
 
+@dataclass(frozen=True, slots=True)
+class MT5CollectionTotals:
+    successful_polls: int = 0
+    fetched_count: int = 0
+    emitted_count: int = 0
+    overlap_suppressed_count: int = 0
+    total_query_duration_ns: int = 0
+    max_query_duration_ns: int = 0
+    largest_observed_tick_gap: timedelta | None = None
+
+
 class MT5IncrementalTickCollector:
     """Collect newly observed ticks from a running MT5 terminal.
 
@@ -63,6 +74,7 @@ class MT5IncrementalTickCollector:
         self._latest_source_timestamp: datetime | None = None
         self._emitted_counts: Counter[Fingerprint] = Counter()
         self._last_metrics: MTPollMetrics | None = None
+        self._totals = MT5CollectionTotals()
 
     @staticmethod
     def _fingerprint(quote: NormalizedQuote) -> Fingerprint:
@@ -79,6 +91,10 @@ class MT5IncrementalTickCollector:
     @property
     def last_metrics(self) -> MTPollMetrics | None:
         return self._last_metrics
+
+    @property
+    def totals(self) -> MT5CollectionTotals:
+        return self._totals
 
     def poll_once(self, *, end: datetime) -> tuple[NormalizedQuote, ...]:
         """Return newly observed rows; reject a potentially truncated full batch."""
@@ -155,5 +171,19 @@ class MT5IncrementalTickCollector:
             overlap_suppressed_count=len(rows) - len(newly_observed),
             max_ticks_reached=False,
             largest_observed_tick_gap=largest_gap,
+        )
+        previous_gap = self._totals.largest_observed_tick_gap
+        self._totals = MT5CollectionTotals(
+            successful_polls=self._totals.successful_polls + 1,
+            fetched_count=self._totals.fetched_count + len(rows),
+            emitted_count=self._totals.emitted_count + len(newly_observed),
+            overlap_suppressed_count=self._totals.overlap_suppressed_count
+                + len(rows) - len(newly_observed),
+            total_query_duration_ns=self._totals.total_query_duration_ns + duration,
+            max_query_duration_ns=max(self._totals.max_query_duration_ns, duration),
+            largest_observed_tick_gap=max(
+                (gap for gap in (previous_gap, largest_gap) if gap is not None),
+                default=None,
+            ),
         )
         return tuple(newly_observed)
