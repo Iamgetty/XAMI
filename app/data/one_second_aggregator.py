@@ -101,6 +101,7 @@ class OneSecondAggregator:
         # count is bounded by max_events_per_feed; this makes checkpoint-save
         # retries idempotent without collapsing legitimate identical quotes.
         self._seen_archive_events: dict[tuple[str, str], dict[int, NormalizedQuote]] = {}
+        self._archive_event_order: dict[tuple[str, str], deque[int]] = {}
 
     def _prune(self, key: tuple[str, str], watermark: datetime) -> None:
         cutoff = watermark - self.retention
@@ -174,7 +175,8 @@ class OneSecondAggregator:
     def ingest_archived(self, event_id: int, quote: NormalizedQuote) -> bool:
         """Ingest one archived event idempotently within this aggregator session.
 
-        Returns False for a repeated event ID with identical normalized content.
+        Returns False for a repeated event ID with identical normalized content
+        while that ID remains in the bounded per-feed deduplication window.
         Reusing an event ID for different content is an integrity error. Distinct
         archive IDs are always distinct observations, even when quote prices and
         payloads are identical. A fresh aggregator rebuilds from the archive.
@@ -190,6 +192,11 @@ class OneSecondAggregator:
             return False
         self.ingest(quote)
         seen[event_id] = quote
+        order = self._archive_event_order.setdefault(key, deque())
+        order.append(event_id)
+        if len(order) > self.max_events_per_feed:
+            expired_id = order.popleft()
+            seen.pop(expired_id, None)
         return True
 
     def snapshot(
