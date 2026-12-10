@@ -60,3 +60,35 @@ def test_feed_isolation_and_timestamp_order_are_enforced():
 def test_config_rejects_invalid_lookbacks():
     with pytest.raises(ValueError):
         DecisionConfig(short_lookback=10, long_lookback=10)
+
+
+def test_engine_checkpoint_restores_rolling_window_and_causal_cursor():
+    original = IntegratedDecisionEngine()
+    for tick in rising(40):
+        original.update(tick)
+    restored = IntegratedDecisionEngine()
+    restored.restore_checkpoint(original.checkpoint_state())
+    assert restored._source == original._source
+    assert restored._last_timestamp == original._last_timestamp
+    assert list(restored._ticks) == list(original._ticks)
+    next_tick = make_tick(40, 2000 + 40 * 0.2)
+    assert restored.update(next_tick) == original.update(next_tick)
+
+
+def test_engine_checkpoint_rejects_mixed_feed_and_nonchronological_ticks():
+    engine = IntegratedDecisionEngine()
+    state = engine.checkpoint_state()
+    ticks = [tick.model_dump(mode="json") for tick in rising(2)]
+    ticks[1]["source"] = "different-feed"
+    state.update({"source": "feed-a", "ticks": ticks,
+                  "last_timestamp": ticks[-1]["timestamp"]})
+    with pytest.raises(ValueError, match="mixes provider feeds"):
+        IntegratedDecisionEngine().restore_checkpoint(state)
+
+
+def test_engine_checkpoint_rejects_configuration_mismatch():
+    engine = IntegratedDecisionEngine()
+    state = engine.checkpoint_state()
+    other = IntegratedDecisionEngine(DecisionConfig(short_lookback=4, long_lookback=12))
+    with pytest.raises(ValueError, match="configuration mismatch"):
+        other.restore_checkpoint(state)
