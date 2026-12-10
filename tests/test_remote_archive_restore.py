@@ -109,6 +109,7 @@ def test_restore_downloads_exact_version_verifies_and_restores_separately(tmp_pa
     source = make_source(tmp_path / "source.db")
     client = VersionedFakeS3()
     published = publish(source, client)
+    client.get_calls.clear()
 
     destination = tmp_path / "recovered.db"
     restored = restore(client, published, destination)
