@@ -58,9 +58,10 @@ class VersionedFakeS3:
     def head_object(self, *, Bucket, Key):
         return dict(self.objects[(Bucket, Key)])
 
-    def get_object(self, *, Bucket, Key, VersionId):
-        self.get_calls.append((Bucket, Key, VersionId))
-        assert VersionId == "version-abc"
+    def get_object(self, *, Bucket, Key, VersionId=None):
+        if VersionId is not None:
+            self.get_calls.append((Bucket, Key, VersionId))
+            assert VersionId == "version-abc"
         return {"Body": Body(self.objects[(Bucket, Key)]["payload"])}
 
 
