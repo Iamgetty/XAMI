@@ -62,6 +62,7 @@ def test_acceleration_reversal_vetoes_otherwise_aligned_trend():
         short_lookback=4, long_lookback=5,
         short_min_momentum_bps=0.5, long_min_momentum_bps=0.5,
         short_min_persistence=0.5, long_min_persistence=0.5,
+        behaviour_min_observations=3,
         max_opposing_acceleration_bps=2.0,
     )
     engine = IntegratedDecisionEngine(config)
