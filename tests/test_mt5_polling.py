@@ -186,3 +186,28 @@ def test_full_batch_failure_is_counted_but_not_as_success():
         c.poll_once(end=START + timedelta(seconds=10))
     assert c.totals.failed_polls == 1
     assert c.totals.successful_polls == 0
+
+
+
+def test_successful_poll_preserves_prior_failure_totals():
+    class FailOnceMT5(ScriptedMT5):
+        def __init__(self):
+            super().__init__([[tick(1796904009100)]])
+            self.fail = True
+
+        def copy_ticks_range(self, symbol, start, end, flags):
+            if self.fail:
+                self.fail = False
+                raise RuntimeError("temporary terminal synchronization failure")
+            return super().copy_ticks_range(symbol, start, end, flags)
+
+    mt5 = FailOnceMT5()
+    source = MT5ReadOnlyQuoteSource(mt5, clock=lambda: START + timedelta(seconds=20))
+    times = iter([0, 1, 2, 3])
+    c = MT5IncrementalTickCollector(source, start=START, monotonic_ns=times.__next__)
+    with pytest.raises(RuntimeError, match="temporary terminal"):
+        c.poll_once(end=START + timedelta(seconds=10))
+    c.poll_once(end=START + timedelta(seconds=10))
+    assert c.totals.failed_polls == 1
+    assert c.totals.successful_polls == 1
+    assert c.totals.last_failure_type == "RuntimeError"
