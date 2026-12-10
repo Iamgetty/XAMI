@@ -225,6 +225,42 @@ class RawEventStore:
             db.close()
 
 
+
+    def iter_events_after_id(
+        self, provider: str, feed_id: str, *, event_id: int = 0,
+        batch_size: int = 1_000
+    ) -> Iterator[RawEvent]:
+        """Resume in immutable append order after a per-feed archive event ID.
+
+        Provider receive timestamps can move backwards. They are observation
+        metadata, not a safe replay cursor; the monotonically assigned archive
+        event_id is the durable ordering key.
+        """
+        if not isinstance(event_id, int) or isinstance(event_id, bool) or event_id < 0:
+            raise ValueError("event_id must be a non-negative integer")
+        if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer")
+        db = self._connect()
+        try:
+            cursor = db.execute("""
+                SELECT * FROM raw_provider_events
+                WHERE provider = ? AND feed_id = ? AND event_id > ?
+                ORDER BY event_id ASC
+            """, (provider, feed_id, event_id))
+            while rows := cursor.fetchmany(batch_size):
+                for row in rows:
+                    yield RawEvent(
+                        event_id=row["event_id"], provider=row["provider"], feed_id=row["feed_id"],
+                        instrument=row["instrument"], market_type=row["market_type"],
+                        source_timestamp=datetime.fromisoformat(row["source_timestamp"]) if row["source_timestamp"] else None,
+                        received_at=datetime.fromisoformat(row["received_at"]),
+                        content_type=row["content_type"], payload=bytes(row["payload"]),
+                        sha256=row["payload_sha256"], source_event_id=row["source_event_id"],
+                        rights_status=row["rights_status"], rights_evidence_ref=row["rights_evidence_ref"],
+                    )
+        finally:
+            db.close()
+
     def iter_events_in_append_order(
         self, provider: str, feed_id: str, *, batch_size: int = 1_000
     ) -> Iterator[RawEvent]:
