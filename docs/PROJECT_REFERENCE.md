@@ -270,3 +270,7 @@ Added `app/data/mt5_polling.py` with a caller-driven `MT5IncrementalTickCollecto
 
 ### MT5 tick-capture strategy note
 MQL5's official OnTick reference states that a NewTick event is not enqueued if an earlier one is pending or executing, so an EA OnTick callback is not guaranteed once per market tick. XAMI's incremental collector instead uses bounded `copy_ticks_range` queries against the terminal tick-history database. MQL5 documents that CopyTicks synchronizes missing local tick history from the trade server, but real account completeness, synchronization timeouts and server availability still require measurement. Official refs: https://www.mql5.com/en/docs/event_handlers/ontick and https://www.mql5.com/en/docs/series/copyticks.
+
+
+### MT5 polling telemetry and fail-closed batch handling
+`MT5IncrementalTickCollector` now exposes `last_metrics` after successful polls: queried interval, monotonic query duration, fetched/emitted/overlap-suppressed counts, and largest observed gap between distinct source timestamps. The observed gap is diagnostic only, not evidence of missing events. If a query returns exactly `max_ticks`, the collector fails closed without advancing its cursor because the batch may be truncated; callers should retry using a smaller interval. Synthetic tests cover these behaviors. No broker cadence or completeness claim is made.
