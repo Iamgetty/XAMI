@@ -156,3 +156,62 @@ def test_replay_snapshot_ignores_quotes_received_after_snapshot_time():
     )
     assert result.status == "OK"
     assert result.last_received_at == START + timedelta(microseconds=100_000)
+
+
+
+def test_retention_prunes_old_buckets_and_reports_incomplete_not_empty():
+    agg = OneSecondAggregator(retention=timedelta(seconds=2))
+    agg.ingest(quote(second=0, sequence="old"))
+    agg.ingest(quote(second=4, sequence="new"))
+
+    expired = snapshot(agg, second=0, created_second=5)
+    assert expired.status == "INCOMPLETE"
+    assert expired.event_count == 0
+    assert "retention_window_expired" in expired.flags
+
+    current = snapshot(agg, second=4, created_second=5)
+    assert current.status == "OK"
+    assert current.event_count == 1
+    assert current.last_bid == Decimal("2000.10")
+
+
+def test_per_feed_event_budget_rejects_without_dropping_existing_events():
+    from app.data.one_second_aggregator import AggregatorCapacityError
+
+    agg = OneSecondAggregator(max_events_per_feed=1)
+    agg.ingest(quote(sequence="first"))
+    with pytest.raises(AggregatorCapacityError, match="no quote was discarded"):
+        agg.ingest(quote(micros=200_000, sequence="second"))
+
+    current = snapshot(agg)
+    assert current.event_count == 1
+    assert current.sequence_ids == ("first",)
+
+
+def test_old_out_of_order_quote_is_rejected_after_retention_cutoff():
+    from app.data.one_second_aggregator import QuoteOutsideRetentionWindow
+
+    agg = OneSecondAggregator(retention=timedelta(seconds=2))
+    agg.ingest(quote(second=5))
+    with pytest.raises(QuoteOutsideRetentionWindow, match="raw archive"):
+        agg.ingest(quote(second=0, sequence="too-old"))
+
+
+def test_sequence_id_history_is_bounded_and_truncation_is_visible():
+    agg = OneSecondAggregator(max_sequence_ids_per_feed=1)
+    agg.ingest(quote(sequence="first"))
+    agg.ingest(quote(micros=200_000, sequence="second"))
+    result = snapshot(agg)
+    assert "sequence_history_truncated" in result.flags
+    assert result.sequence_ids == ("first", "second")
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"retention": timedelta(0)},
+    {"max_events_per_feed": 0},
+    {"max_events_per_feed": True},
+    {"max_sequence_ids_per_feed": -1},
+])
+def test_invalid_retention_and_capacity_settings_are_rejected(kwargs):
+    with pytest.raises(ValueError):
+        OneSecondAggregator(**kwargs)
