@@ -39,7 +39,7 @@ Risk veto can block any action. Missing, stale, invalid or conflicting data fail
 - `app/`: API, market contracts, state baseline, risk veto and paper decision log.
 - `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay and causal tick features.
 - `app/behavior/`: causal descriptors, breakout state machine and offline labels.
-- `app/evaluation/`: cost-aware event-driven evaluation, quote-count and elapsed-time/session-aligned partitions, with explicit future-label purging.
+- `app/evaluation/`: cost-aware event-driven evaluation, quote-count and elapsed-time/session-aligned partitions, explicit future-label purging, and fold-level stability/uncertainty summaries.
 - `app/strategies/`: transparent, causal XAUUSD short-duration and longer-horizon movement-following research baselines, plus fold-isolated evaluation against purged walk-forward plans.
 - `docs/research/`, `docs/experiments/`, `tests/`.
 
@@ -76,6 +76,9 @@ Only after M4 evidence: feed health, stale/outlier/disconnection handling, paper
 
 ### M6 — Broker integration research
 Only after paper evidence and explicit approval: broker specifications, execution/cost/margin/liquidation rules, security and independent review. Live trading remains disabled without explicit authorization.
+
+### M4 follow-up — Fold stability and uncertainty
+Branch `xami/stability-analysis-m4`; draft PR to be opened. Adds fold-level dispersion, trade concentration and losing-streak summaries plus a deterministic moving-block bootstrap interval for mean fold return. The interval is descriptive and depends on fold count/block length; it is not a significance guarantee. Synthetic mechanics tests only; licensed data and empirical validation remain outstanding.
 
 ## 9. Open dependencies
 Acquire licensed historical XAUUSD bid/ask data with source/coverage metadata. Validate provider session calendars, timezone and daylight-saving transitions. Establish realistic costs. Validate behaviour on real data. Define risk/abstention policy. Validate label-horizon purging parameters against each strategy's label definitions; integrate baselines into fold evaluation; build stability and uncertainty analysis. Tie CI evidence to exact head SHA.
