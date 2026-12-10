@@ -59,6 +59,8 @@ def test_latency_is_never_zero_and_partial_fills_continue():
     assert result.partial_fills >= 1
     assert result.fill_count >= 2
     assert result.closed_trades
+    assert result.open_units == pytest.approx(0.5)
+    assert result.unrealized_pnl > 0
 
 
 def test_wide_spread_rejects_intent():

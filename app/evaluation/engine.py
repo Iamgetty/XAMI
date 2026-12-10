@@ -73,6 +73,8 @@ class EvaluationResult:
     slippage_bps_assumption: float
     latency_ticks: int
     equity_curve: tuple[tuple[datetime, float], ...]
+    open_units: float
+    unrealized_pnl: float
 
     @property
     def win_rate(self) -> float:
@@ -251,7 +253,14 @@ class CostAwareEvaluator:
                 )
                 equity_curve[-1] = (last.timestamp, cash + unrealized)
 
-        final_equity = equity_curve[-1][1]
+        last_tick = ticks[-1]
+        liquidation_price = last_tick.bid if position.signed_units > 0 else last_tick.ask
+        unrealized_pnl = (
+            (liquidation_price - position.average_entry) * position.signed_units
+            if position.signed_units else 0.0
+        )
+        final_equity = cash + unrealized_pnl
+        equity_curve[-1] = (last_tick.timestamp, final_equity)
         peak = cfg.initial_cash
         max_drawdown = 0.0
         for _, equity in equity_curve:
@@ -268,4 +277,5 @@ class CostAwareEvaluator:
             commission_paid=commission_total, financing_paid=financing_total,
             slippage_bps_assumption=cfg.slippage_bps,
             latency_ticks=cfg.latency_ticks, equity_curve=tuple(equity_curve),
+            open_units=position.signed_units, unrealized_pnl=unrealized_pnl,
         )

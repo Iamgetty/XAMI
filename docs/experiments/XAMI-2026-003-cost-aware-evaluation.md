@@ -23,7 +23,7 @@ This experiment validates evaluation mechanics, not a trading strategy. It does 
 - Financing is modeled per unit per 24-hour holding period and charged on close.
 - A maximum spread can reject an intent.
 - A maximum fill size supports partial fills; unfinished target quantity remains pending until a later quote or replacement intent.
-- Open positions are marked to the liquidation side of the quote and liquidated at the end by default.
+- Open positions are marked to the liquidation side of the quote. End-of-data liquidation is attempted by default; any residual units are explicitly reported and marked to market if a fill cap or spread rejection prevents full closure.
 - Provider mixing, non-XAUUSD instruments, nonchronological quotes, invalid intent indexes and non-finite target quantities are rejected.
 
 ## Accounting conventions and limitations
