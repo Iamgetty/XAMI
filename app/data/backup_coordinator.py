@@ -124,6 +124,7 @@ class BackupCoordinator:
             if row["lease_token"] and expiry and expiry > instant:
                 db.commit()
                 return None
+            expired_lease = bool(row["lease_token"] and expiry and expiry <= instant)
 
             last_success = _parse(row["last_success_at"])
             if last_success and instant < last_success + self.policy.interval:
@@ -131,7 +132,11 @@ class BackupCoordinator:
                 return None
 
             last_attempt = _parse(row["last_attempt_at"])
-            if last_attempt and instant < last_attempt + self.policy.retry_interval:
+            if (
+                not expired_lease
+                and last_attempt
+                and instant < last_attempt + self.policy.retry_interval
+            ):
                 db.commit()
                 return None
 
@@ -220,6 +225,8 @@ class BackupCoordinator:
         self,
         publisher: Callable[[], Any],
         now: datetime,
+        *,
+        clock: Callable[[], datetime] | None = None,
     ) -> BackupRunOutcome:
         """Run one due backup; publisher must return a verified archive report.
 
@@ -230,18 +237,22 @@ class BackupCoordinator:
         lease = self.claim_if_due(now)
         if lease is None:
             return BackupRunOutcome(status="not_due_or_leased")
+        completion_clock = clock or (lambda: datetime.now(timezone.utc))
         try:
             report = publisher()
             digest = getattr(report, "archive_sha256", None)
             count = getattr(report, "event_count", None)
             self.complete_success(
-                lease.token, _utc(now, "now"),
+                lease.token, _utc(completion_clock(), "completion time"),
                 archive_sha256=digest, event_count=count,
             )
             return BackupRunOutcome(status="success", report=report)
         except Exception as exc:
             try:
-                self.complete_failure(lease.token, _utc(now, "now"), f"{type(exc).__name__}: {exc}")
+                self.complete_failure(
+                    lease.token, _utc(completion_clock(), "completion time"),
+                    f"{type(exc).__name__}: {exc}",
+                )
             except BackupLeaseLost:
                 # Another invocation may have reclaimed an expired lease. A
                 # stale worker must never overwrite the newer run's state.
