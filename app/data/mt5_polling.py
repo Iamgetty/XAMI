@@ -10,7 +10,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from time import perf_counter_ns
+from time import perf_counter_ns\n\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from app.data.mt5_checkpoint import MT5CheckpointStore
 from typing import Callable
 
 from app.data.mt5_readonly import MT5ReadOnlyQuoteSource
@@ -98,6 +98,102 @@ class MT5IncrementalTickCollector:
     @property
     def totals(self) -> MT5CollectionTotals:
         return self._totals
+
+
+    def checkpoint_state(self) -> dict:
+        """Export bounded collector state for an explicit downstream commit."""
+        return {
+            "version": 1, "feed_id": self.source.feed_id, "symbol": self.source.symbol,
+            "start": self.start.isoformat(),
+            "overlap_microseconds": int(self.overlap.total_seconds() * 1_000_000),
+            "max_ticks": self.max_ticks,
+            "last_poll_end": self._last_poll_end.isoformat() if self._last_poll_end else None,
+            "latest_source_timestamp": self._latest_source_timestamp.isoformat() if self._latest_source_timestamp else None,
+            "emitted_counts": [
+                [ts.isoformat(), str(bid), str(ask), count]
+                for (ts, bid, ask), count in self._emitted_counts.items()
+            ],
+            "totals": {
+                "successful_polls": self._totals.successful_polls,
+                "fetched_count": self._totals.fetched_count,
+                "emitted_count": self._totals.emitted_count,
+                "overlap_suppressed_count": self._totals.overlap_suppressed_count,
+                "total_query_duration_ns": self._totals.total_query_duration_ns,
+                "max_query_duration_ns": self._totals.max_query_duration_ns,
+                "largest_observed_tick_gap_microseconds": (
+                    int(self._totals.largest_observed_tick_gap.total_seconds() * 1_000_000)
+                    if self._totals.largest_observed_tick_gap is not None else None
+                ),
+                "failed_polls": self._totals.failed_polls,
+                "last_failure_type": self._totals.last_failure_type,
+                "last_failure_message": self._totals.last_failure_message,
+            },
+        }
+
+    def restore_checkpoint(self, state: dict) -> None:
+        """Restore a validated checkpoint into a fresh collector only."""
+        if self._last_poll_end is not None or self._latest_source_timestamp is not None:
+            raise RuntimeError("checkpoint can only be restored into a fresh collector")
+        if state.get("version") != 1:
+            raise ValueError("unsupported MT5 checkpoint version")
+        expected = (self.source.feed_id, self.source.symbol, self.start.isoformat(),
+                    int(self.overlap.total_seconds() * 1_000_000), self.max_ticks)
+        actual = (state.get("feed_id"), state.get("symbol"), state.get("start"),
+                  state.get("overlap_microseconds"), state.get("max_ticks"))
+        if actual != expected:
+            raise ValueError("MT5 checkpoint feed or collector configuration mismatch")
+
+        def parse_time(value):
+            return datetime.fromisoformat(value) if value is not None else None
+
+        last_end = parse_time(state.get("last_poll_end"))
+        latest = parse_time(state.get("latest_source_timestamp"))
+        for value in (last_end, latest):
+            if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+                raise ValueError("checkpoint timestamps must be timezone-aware")
+        counts = Counter()
+        for item in state.get("emitted_counts", []):
+            if not isinstance(item, list) or len(item) != 4:
+                raise ValueError("invalid checkpoint fingerprint entry")
+            timestamp, bid, ask, count = item
+            if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+                raise ValueError("invalid checkpoint fingerprint count")
+            counts[(parse_time(timestamp), Decimal(bid), Decimal(ask))] = count
+        raw = state.get("totals")
+        if not isinstance(raw, dict):
+            raise ValueError("checkpoint totals are missing")
+        gap_us = raw.get("largest_observed_tick_gap_microseconds")
+        totals = MT5CollectionTotals(
+            successful_polls=raw["successful_polls"], fetched_count=raw["fetched_count"],
+            emitted_count=raw["emitted_count"], overlap_suppressed_count=raw["overlap_suppressed_count"],
+            total_query_duration_ns=raw["total_query_duration_ns"], max_query_duration_ns=raw["max_query_duration_ns"],
+            largest_observed_tick_gap=timedelta(microseconds=gap_us) if gap_us is not None else None,
+            failed_polls=raw["failed_polls"], last_failure_type=raw.get("last_failure_type"),
+            last_failure_message=raw.get("last_failure_message"),
+        )
+        counters = (totals.successful_polls, totals.fetched_count, totals.emitted_count,
+                    totals.overlap_suppressed_count, totals.total_query_duration_ns,
+                    totals.max_query_duration_ns, totals.failed_polls)
+        if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in counters):
+            raise ValueError("checkpoint totals contain invalid counters")
+        if any(v is not None and v < self.start for v in (last_end, latest)):
+            raise ValueError("checkpoint cursor precedes collector start")
+        self._last_poll_end = last_end.astimezone(timezone.utc) if last_end else None
+        self._latest_source_timestamp = latest.astimezone(timezone.utc) if latest else None
+        self._emitted_counts = counts
+        self._totals = totals
+
+    def save_checkpoint(self, store: "MT5CheckpointStore") -> None:
+        """Persist state after downstream processing has committed."""
+        store.save(feed_id=self.source.feed_id, symbol=self.source.symbol,
+                   state=self.checkpoint_state())
+
+    def load_checkpoint(self, store: "MT5CheckpointStore") -> bool:
+        state = store.load(feed_id=self.source.feed_id, symbol=self.source.symbol)
+        if state is None:
+            return False
+        self.restore_checkpoint(state)
+        return True
 
     def poll_once(self, *, end: datetime) -> tuple[NormalizedQuote, ...]:
         """Return newly observed rows; reject a potentially truncated full batch."""
