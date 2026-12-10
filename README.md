@@ -12,11 +12,12 @@ XAMI is an independent research and engineering project for understanding and pa
 - No martingale, grid recovery, uncontrolled averaging down, or automatic risk escalation.
 
 ## Repository map
-- app/: API, validated market data contracts, baseline state estimator, veto layer and paper decision log.
-- docs/research/: research questions, hypotheses and validation protocol.
-- docs/experiments/: experiment template and reporting rules.
+- app/: API, validated market contracts, market-state baseline, risk veto and paper decision log.
+- app/data/: provider-aware CSV ingestion, quality diagnostics, SQLite storage, chronological replay and causal tick features.
+- docs/research/: research questions, data contracts and validation protocols.
+- docs/experiments/: experiment template and registry.
 - tests/: automated tests.
-- .github/workflows/: CI checks.
+- .github/workflows/: GitHub Actions CI.
 
 ## Local setup
 Python 3.11 or newer.
@@ -30,6 +31,15 @@ uvicorn app.api:app --reload
 ~~~
 
 Open http://127.0.0.1:8000/docs for local API documentation.
+
+## Historical tick import
+The M2 importer streams a provider-labelled CSV into a local SQLite database in batches:
+
+~~~bash
+python -m app.data.csv_ingest ./sample-xauusd.csv --db ./research/xami_ticks.sqlite3 --batch-size 5000
+~~~
+
+Required CSV columns: timestamp, bid, ask. Optional columns: symbol, source. If source is omitted, pass --source provider-name. Timestamps must include a timezone. Only XAUUSD is accepted.
 
 ## API
 - GET /health
@@ -52,10 +62,10 @@ The API rejects symbols other than XAUUSD. It does not connect to a broker, subm
 
 ## Milestones
 - M1 — Foundation: repository structure, validated tick contract, baseline state estimator, veto layer, paper decision log and CI.
-- M2 — Data: licensed historical tick data, provenance, quality checks, storage and replay.
+- M2 — Data pipeline: provider-aware CSV import, quality diagnostics, local storage, chronological replay and causal tick features. Licensed real-market dataset acquisition remains outstanding.
 - M3 — Market behaviour: event-based movement, volatility regime, false-breakout and reversal hypotheses.
 - M4 — Evaluation: cost-aware event-driven backtester, walk-forward tests and benchmark comparisons.
 - M5 — Live paper trading: monitored feed adapter, latency/data-quality controls and operational kill switches.
 - M6 — Broker integration research: broker-specific execution model and independent safety review. Live execution requires explicit approval and is not enabled by this foundation.
 
-See docs/research/research-plan.md and docs/experiments/README.md.
+See docs/research/research-plan.md, docs/research/data-pipeline-and-feature-contract.md and docs/experiments/README.md.
