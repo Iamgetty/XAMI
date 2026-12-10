@@ -104,7 +104,7 @@ def test_state_survives_reopen(tmp_path):
 def test_run_once_uses_verified_report_contract(tmp_path):
     item = coordinator(tmp_path / "state.db")
     report = SimpleNamespace(archive_sha256=DIGEST, event_count=3)
-    outcome = item.run_once(lambda: report, T0)
+    outcome = item.run_once(lambda: report, T0, clock=lambda: T0)
     assert outcome.status == "success"
     assert outcome.report is report
     assert item.status(T0).event_count == 3
@@ -116,11 +116,11 @@ def test_run_once_records_publisher_failure_and_retry_backoff(tmp_path):
     def fail():
         calls.append(True)
         raise TimeoutError("storage unavailable")
-    outcome = item.run_once(fail, T0)
+    outcome = item.run_once(fail, T0, clock=lambda: T0)
     assert outcome.status == "failed"
     assert "storage unavailable" in outcome.error
     assert len(calls) == 1
-    assert item.run_once(lambda: None, T0 + timedelta(minutes=2)).status == "not_due_or_leased"
+    assert item.run_once(lambda: None, T0 + timedelta(minutes=2), clock=lambda: T0 + timedelta(minutes=2)).status == "not_due_or_leased"
     assert len(calls) == 1
 
 
