@@ -68,3 +68,18 @@ Use docs/datasets/manifest.template.json. Rights status must remain pending_revi
 
 ## Source notes
 Candidate descriptions are based on pages reviewed on 2026-12-10. These are discovery leads, not endorsements or legal conclusions.
+
+
+## Critical rights finding — Dukascopy terms review
+
+Official terms: https://www.dukascopy.com/swiss/english/legal-pages/terms-of-use/
+
+The official terms state that website use and downloaded material are limited to the user's own personal, non-commercial use absent a written agreement. They also prohibit automated scraping/bot/data-mining access without prior express written consent and prohibit using the website information to construct a database. This conflicts with the proposed automated historical-download and research-database workflow for XAMI.
+
+**Decision: Dukascopy is not an approved XAMI source under the standard published terms. Do not download via dukascopy-node, mirror packaged archives derived from that feed, or use them in XAMI's research database unless written permission or a separate applicable data licence is obtained.** A public endpoint, free download, or third-party MIT packaging licence does not override the source provider's terms.
+
+The Touhid-HZ 2025/2026 archives explicitly describe their data as Dukascopy-derived and for research/education/personal use; their MIT language is limited to code/packaging and does not establish rights to the underlying quotes. Treat them as blocked by the same upstream rights issue pending written authorization.
+
+The CarlosSilva1 dataset remains a possible independent candidate only if the uploader can document the original broker/feed, collection authority, and permission to grant CC BY 4.0 over the actual data. Its own description says the feed was reconstructed from broker data for personal backtesting; the public licence badge alone is insufficient evidence.
+
+The Crystal Ball Markets daily XAUUSD series is a central-bank reference/mid-rate, not executable OTC spot bid/ask. It may be useful as a coarse contextual cross-check if its attribution/link conditions are followed, but it is not eligible for the core bid/ask execution evaluator.

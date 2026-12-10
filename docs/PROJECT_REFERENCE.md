@@ -94,3 +94,7 @@ Every PR links this reference, states purpose/scope/acceptance criteria, lists f
 
 ## 11. Current project truth
 XAMI is an XAUUSD-only movement-following market-intelligence research system. Both short and long horizons matter. Zero losses cannot be guaranteed. All work belongs in GitHub. No live broker execution is authorized.
+
+
+### M5 free-source rights review update
+Official Dukascopy website terms restrict downloads to personal, non-commercial use absent written agreement, prohibit automated scraping/data-mining without express written consent, and prohibit constructing a database from website information. Therefore the Dukascopy feed and third-party archives derived from it are **blocked for XAMI's automated research database unless written permission or a separate applicable licence is obtained**. The MIT licence on downloader/packaging code does not grant rights to the underlying data. CarlosSilva1/Hugging Face remains pending upstream broker authority verification; Crystal Ball's daily reference prices are not executable bid/ask quotes. No free dataset is currently approved for core empirical evaluation.
