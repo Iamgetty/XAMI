@@ -141,7 +141,14 @@ def test_queue_full_still_archives_raw_and_observes_provider_delivery(tmp_path):
 
 
 def test_stream_requires_explicit_registration_and_bounds_feed_count(tmp_path):
-    archive, stream = build(tmp_path, max_feeds=1)
+    archive = RawEventStore(tmp_path / "stream.sqlite")
+    stream = ContinuousXAUUSDStream(archive=archive, max_feeds=1)
+    stream.register_feed(
+        provider="broker-a", feed_id="spot-gold",
+        normalizer=JsonNormalizer("broker-a", "spot-gold"),
+        market_type="spot_otc", rights_status="research_approved",
+        rights_evidence_ref="approved-data-contract",
+    )
     with pytest.raises(RuntimeError, match="capacity reached"):
         stream.register_feed(
             provider="broker-b",
@@ -157,7 +164,14 @@ def test_stream_requires_explicit_registration_and_bounds_feed_count(tmp_path):
 
 
 def test_duplicate_registration_is_rejected(tmp_path):
-    _, stream = build(tmp_path)
+    archive = RawEventStore(tmp_path / "duplicate.sqlite")
+    stream = ContinuousXAUUSDStream(archive=archive)
+    stream.register_feed(
+        provider="broker-a", feed_id="spot-gold",
+        normalizer=JsonNormalizer("broker-a", "spot-gold"),
+        market_type="spot_otc", rights_status="research_approved",
+        rights_evidence_ref="approved-data-contract",
+    )
     with pytest.raises(ValueError, match="already registered"):
         stream.register_feed(
             provider="broker-a",
@@ -248,6 +262,7 @@ def test_coordinator_worker_stop_without_drain_preserves_queue_for_restart(tmp_p
         rights_status="research_approved",
         rights_evidence_ref="approved-data-contract",
     )
+    stream.recover()
     # Queue both quotes before starting the consumer. Once the first is
     # in-flight, the second remains pending behind it.
     stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
@@ -364,7 +379,7 @@ def test_recovery_requires_fresh_empty_queue_and_all_feed_registration_first(tmp
         rights_evidence_ref="approved-data-contract",
     )
     stream.recover()
-    with pytest.raises(RuntimeError, match="only run once"):
+    with pytest.raises(RuntimeError, match="before recovery"):
         stream.register_feed(
             provider="broker-b", feed_id="another-gold",
             normalizer=JsonNormalizer("broker-b", "another-gold"),
