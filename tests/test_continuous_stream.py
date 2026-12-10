@@ -217,16 +217,52 @@ def test_coordinator_owns_worker_start_stop_and_graceful_drain(tmp_path):
 
 
 def test_coordinator_worker_stop_without_drain_preserves_queue_for_restart(tmp_path):
-    _, stream = build(tmp_path)
-    stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
+    from threading import Event
 
+    entered = Event()
+    release = Event()
+
+    class BlockingAggregator:
+        def __init__(self):
+            self.calls = 0
+
+        def ingest(self, _quote):
+            self.calls += 1
+            if self.calls == 1:
+                entered.set()
+                assert release.wait(2)
+
+    archive = RawEventStore(tmp_path / "blocking-stream.sqlite")
+    stream = ContinuousXAUUSDStream(
+        archive=archive,
+        aggregator=BlockingAggregator(),
+        worker_batch_size=1,
+    )
+    stream.register_feed(
+        provider="broker-a",
+        feed_id="spot-gold",
+        normalizer=JsonNormalizer("broker-a", "spot-gold"),
+        market_type="spot_otc",
+        rights_status="research_approved",
+        rights_evidence_ref="approved-data-contract",
+    )
     stream.start_worker()
+    stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
+    assert entered.wait(2)
+
+    later = T0 + timedelta(milliseconds=1)
+    stream.ingest("broker-a", "spot-gold", make_payload(later), received_at=later)
+
+    # Request stop while the first downstream call is blocked. The worker must
+    # finish that in-flight event, then exit without draining the second quote.
+    assert not stream.stop_worker(drain=False, timeout=0)
+    release.set()
     assert stream.stop_worker(drain=False, timeout=2)
     assert stream.queue_stats().pending == 1
 
     stream.start_worker()
     assert stream.stop_worker(drain=True, timeout=2)
-    assert stream.worker_snapshot().processed_events == 1
+    assert stream.worker_snapshot().processed_events == 2
     assert stream.queue_stats().pending == 0
 
 
