@@ -26,11 +26,11 @@ def test_warms_up_then_confirms_aligned_short_and_long_trend():
 
 def test_opposite_short_and_long_directions_abstain():
     engine = IntegratedDecisionEngine(DecisionConfig(
-        short_lookback=4, long_lookback=8,
+        short_lookback=3, long_lookback=12,
         short_min_momentum_bps=0.5, long_min_momentum_bps=1.0,
         short_min_persistence=0.5, long_min_persistence=0.5,
     ))
-    prices = [2000 + i for i in range(9)] + [2008 - i * 0.8 for i in range(9)]
+    prices = [2000 + i for i in range(10)] + [2009 - i * 0.8 for i in range(1, 4)]
     result = None
     for i, price in enumerate(prices):
         result = engine.update(make_tick(i, price))
