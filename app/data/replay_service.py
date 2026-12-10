@@ -67,6 +67,9 @@ class RawEventReplayService:
         self.provider = provider
         self.feed_id = feed_id
         self.batch_size = batch_size
+        # The current aggregator is in-memory. A new service instance must
+        # rebuild it from the archive; only this instance may use its cursor.
+        self._session_cursor: tuple[datetime, int] | None = None
 
     def run(self, *, max_events: int | None = None) -> ReplayReport:
         if max_events is not None and (
@@ -76,8 +79,10 @@ class RawEventReplayService:
         checkpoint = self.checkpoints.get(
             self.consumer_id, self.provider, self.feed_id
         )
-        cursor_time = checkpoint.received_at if checkpoint else None
-        cursor_id = checkpoint.event_id if checkpoint else 0
+        # Rebuild volatile aggregator state from the beginning after a process
+        # restart. Checkpoints are durable progress evidence, not permission to
+        # skip history when the downstream state itself is not durable.
+        cursor_time, cursor_id = self._session_cursor or (None, 0)
         processed = 0
 
         for event in self.archive.iter_events_after(
@@ -90,13 +95,18 @@ class RawEventReplayService:
             if max_events is not None and processed >= max_events:
                 break
             self._process(event)
-            checkpoint = self.checkpoints.save(
-                self.consumer_id,
-                self.provider,
-                self.feed_id,
-                received_at=event.received_at,
-                event_id=event.event_id,
-            )
+            event_cursor = (event.received_at, event.event_id)
+            if checkpoint is None or event_cursor > (
+                checkpoint.received_at, checkpoint.event_id
+            ):
+                checkpoint = self.checkpoints.save(
+                    self.consumer_id,
+                    self.provider,
+                    self.feed_id,
+                    received_at=event.received_at,
+                    event_id=event.event_id,
+                )
+            self._session_cursor = event_cursor
             processed += 1
 
         return ReplayReport(
