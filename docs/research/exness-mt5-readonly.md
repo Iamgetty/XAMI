@@ -61,3 +61,12 @@ Added `app/data/mt5_polling.py` with `MT5IncrementalTickCollector`. The caller c
 **Important limits:** this is bounded polling, not an event-driven OnTick stream and not a lossless capture guarantee. Events arriving later than the overlap horizon may be missed. MT5 does not expose a unique sequence/event ID through this adapter, so repeated events with identical millisecond timestamp and bid/ask are observationally ambiguous across responses. Query results are batch observations; their receive timestamp is the local query-completion time. Polling cadence, query duration, returned row counts, overlap and late-arrival behavior must be measured against the real account before relying on coverage. No timers, background worker, terminal connection or order functions are started by this class.
 
 Synthetic tests cover first poll, overlap suppression, late arrival inside the horizon, multiplicity of identical rows, empty windows, backwards windows, out-of-window rows and read-only method boundaries.
+
+
+## Why the collector uses terminal tick history rather than relying on OnTick
+MQL5's official reference explicitly states that a NewTick event is not added while an earlier NewTick event is queued or being processed; the EA's OnTick handler is therefore not guaranteed to run once per market tick. The CopyTicks reference describes retrieving the terminal's tick database, synchronizing missing local history from the trade server, and returning ticks oldest-to-newest. XAMI's Python collector therefore uses bounded `copy_ticks_range` queries against terminal tick history instead of treating an OnTick callback or repeated latest-tick polling as a complete event stream. This improves the recovery path but still requires empirical verification: synchronization can be incomplete/timeout, returned-row ceilings apply, and the account's server/history availability is unknown until tested.
+
+Official MQL5 references:
+- OnTick event coalescing: https://www.mql5.com/en/docs/event_handlers/ontick
+- CopyTicks terminal history and synchronization: https://www.mql5.com/en/docs/series/copyticks
+- Event queue behavior: https://www.mql5.com/en/docs/event_handlers
