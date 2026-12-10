@@ -1,20 +1,41 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 
-from app.data.mt5_readonly import MT5ReadOnlyQuoteSource
+from app.data.mt5_readonly import MT5InstrumentSpecification, MT5ReadOnlyQuoteSource
 
 UTC = timezone.utc
 START = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
 END = datetime(2026, 12, 10, 12, 1, 0, tzinfo=UTC)
 
 
+def specification(**overrides):
+    values = dict(
+        trade_contract_size=100, digits=2, point=0.01,
+        trade_tick_size=0.01, trade_tick_value=1.0,
+        volume_min=0.01, volume_max=200.0, volume_step=0.01,
+        currency_base="XAU", currency_profit="USD", currency_margin="USD",
+        trade_calc_mode=0, trade_mode=4,
+    )
+    values.update(overrides)
+    return MT5InstrumentSpecification(**values)
+
+
 class FakeMT5:
     COPY_TICKS_ALL = 0
 
-    def __init__(self, *, symbol="XAUUSD", tick="default", selected=True, history=None):
-        self.info = SimpleNamespace(name=symbol)
+    def __init__(self, *, symbol="XAUUSD", tick="default", selected=True, history=None, info_overrides=None):
+        values = dict(name=symbol, **{
+            "trade_contract_size": 100, "digits": 2, "point": 0.01,
+            "trade_tick_size": 0.01, "trade_tick_value": 1.0,
+            "volume_min": 0.01, "volume_max": 200.0, "volume_step": 0.01,
+            "currency_base": "XAU", "currency_profit": "USD", "currency_margin": "USD",
+            "trade_calc_mode": 0, "trade_mode": 4,
+        })
+        values.update(info_overrides or {})
+        self.info = SimpleNamespace(**values)
         self.tick = SimpleNamespace(time_msc=1796904000123, bid=4200.10, ask=4200.20) if tick == "default" else tick
         self.selected = selected
         self.history = history if history is not None else []
@@ -54,12 +75,42 @@ def test_reads_xauusd_bid_ask_and_millisecond_timestamp():
     assert quote.received_at == received
     assert str(quote.bid) == "4200.1"
     assert str(quote.ask) == "4200.2"
+    assert quote.raw_payload["broker_symbol"] == "XAUUSD"
     assert [call[0] for call in mt5.calls] == ["symbol_info", "symbol_select", "symbol_info_tick"]
 
 
-def test_rejects_suffixed_symbol_without_contract_mapping():
-    with pytest.raises(ValueError, match="exactly XAUUSD"):
+def test_rejects_suffixed_symbol_without_verified_contract_mapping():
+    with pytest.raises(ValueError, match="verified instrument specification"):
         MT5ReadOnlyQuoteSource(FakeMT5(), symbol="XAUUSDm")
+
+
+def test_accepts_xauusdm_only_with_matching_verified_contract_specification():
+    mt5 = FakeMT5(symbol="XAUUSDm")
+    source = MT5ReadOnlyQuoteSource(
+        mt5, symbol="XAUUSDm", verified_specification=specification()
+    )
+    quote = source.read_latest()
+    assert quote.instrument == "XAUUSD"
+    assert quote.raw_payload["broker_symbol"] == "XAUUSDm"
+    assert quote.raw_payload["verified_instrument_specification"]["trade_contract_size"] == "100"
+
+
+def test_rejects_xauusdm_if_any_contract_field_differs():
+    mt5 = FakeMT5(symbol="XAUUSDm", info_overrides={"trade_contract_size": 10})
+    source = MT5ReadOnlyQuoteSource(
+        mt5, symbol="XAUUSDm", verified_specification=specification()
+    )
+    with pytest.raises(RuntimeError, match="differs from the verified mapping"):
+        source.read_latest()
+
+
+def test_rejects_missing_required_contract_metadata():
+    mt5 = FakeMT5(symbol="XAUUSDm", info_overrides={"trade_tick_size": None})
+    source = MT5ReadOnlyQuoteSource(
+        mt5, symbol="XAUUSDm", verified_specification=specification()
+    )
+    with pytest.raises(RuntimeError, match="missing required field trade_tick_size"):
+        source.read_latest()
 
 
 def test_rejects_terminal_symbol_identity_mismatch():
@@ -91,6 +142,16 @@ def test_reads_historical_ticks_in_order_and_retains_equal_timestamps():
     assert mt5.calls[-1] == ("copy_ticks_range", "XAUUSD", START, END, mt5.COPY_TICKS_ALL)
 
 
+def test_xauusdm_historical_reads_keep_broker_symbol_and_verified_mapping():
+    mt5 = FakeMT5(symbol="XAUUSDm", history=[tick(1796904000123)])
+    source = MT5ReadOnlyQuoteSource(
+        mt5, symbol="XAUUSDm", verified_specification=specification()
+    )
+    quote = source.read_history(START, END)[0]
+    assert quote.instrument == "XAUUSD"
+    assert quote.raw_payload["broker_symbol"] == "XAUUSDm"
+
+
 def test_historical_query_rejects_naive_or_reversed_interval():
     source = MT5ReadOnlyQuoteSource(FakeMT5())
     with pytest.raises(ValueError, match="start must be timezone-aware"):
@@ -118,8 +179,8 @@ def test_historical_query_rejects_out_of_order_rows_instead_of_sorting():
 
 
 def test_historical_query_returns_empty_tuple_for_no_data():
-    source = MT5ReadOnlyQuoteSource(FakeMT5(history=[]))
-    assert source.read_history(START, END) == ()
+    source = FakeMT5(history=[])
+    assert MT5ReadOnlyQuoteSource(source).read_history(START, END) == ()
 
 
 def test_historical_query_reports_terminal_errors():
@@ -127,18 +188,16 @@ def test_historical_query_reports_terminal_errors():
         def copy_ticks_range(self, symbol, start, end, flags):
             return None
 
-    source = MT5ReadOnlyQuoteSource(BrokenMT5())
     with pytest.raises(RuntimeError, match="fake error"):
-        source.read_history(START, END)
+        MT5ReadOnlyQuoteSource(BrokenMT5()).read_history(START, END)
 
 
 def test_never_calls_trade_methods():
     mt5 = FakeMT5(history=[tick(1796904000123)])
-    source = MT5ReadOnlyQuoteSource(mt5)
-    source.read_latest()
-    source.read_history(START, END)
-    assert all(call[0] in {"symbol_info", "symbol_select", "symbol_info_tick", "copy_ticks_range"} for call in mt5.calls)
-
+    MT5ReadOnlyQuoteSource(mt5).read_latest()
+    MT5ReadOnlyQuoteSource(mt5).read_history(START, END)
+    allowed = {"symbol_info", "symbol_select", "symbol_info_tick", "copy_ticks_range"}
+    assert all(call[0] in allowed for call in mt5.calls)
 
 
 def test_preserves_mql5_terminal_tick_metadata_without_claiming_wire_payload():
@@ -148,6 +207,7 @@ def test_preserves_mql5_terminal_tick_metadata_without_claiming_wire_payload():
     )
     quote = MT5ReadOnlyQuoteSource(FakeMT5(tick=record)).read_latest()
     assert quote.raw_payload == {
+        "broker_symbol": "XAUUSD",
         "time_msc": 1796904000123,
         "flags": 6,
         "last": 4200.15,
