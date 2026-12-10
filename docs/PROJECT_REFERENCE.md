@@ -163,3 +163,7 @@ Branch `xami/supervised-stream-worker-m5`; draft PR stacked on `xami/continuous-
 
 ### M5 follow-up — Supervised quote-processing worker (exact-head validation update)
 The canonical-reference-updated PR #26 head `481170b3fe7afe1c3765685247205268e43729cf` passed exact-head GitHub Actions XAMI CI run #162: https://github.com/Iamgetty/XAMI/actions/runs/48575236841. PR #26 remains draft/open/unmerged. This validates the documentation-updated head; it does not add provider connectivity or process-level recovery.
+
+
+### M5 follow-up — Coordinator-owned supervised worker lifecycle
+Branch `xami/stream-worker-lifecycle-m5`; draft PR stacked on `xami/supervised-stream-worker-m5`. Integrates `SupervisedQuoteWorker` into `ContinuousXAUUSDStream` through explicit `start_worker()`, `stop_worker(drain, timeout)` and `worker_snapshot()` methods. The worker is lazily created and shares the existing bounded processor; manual `process_pending()` is rejected while the worker thread is active to prevent competing consumers. Graceful stop drains in bounded batches; non-draining stop preserves pending quotes for restart. Adds coordinator lifecycle tests covering start/stop, queue preservation/restart, safe stop-before-start and manual-drain exclusion. Updates `docs/research/continuous-stream-pipeline.md`. No provider transport, process-level supervisor, reconnect, persistent queue or automatic replay-before-live orchestration is included. CI pending exact final PR head.
