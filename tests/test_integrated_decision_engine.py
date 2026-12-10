@@ -51,9 +51,6 @@ def test_feed_isolation_and_timestamp_order_are_enforced():
     engine.update(make_tick(0, 2000))
     with pytest.raises(ValueError, match="one provider"):
         engine.update(make_tick(1, 2001, source="feed-b"))
-    with pytest.raises(ValueError, match="chronologically"):
-        IntegratedDecisionEngine().update(make_tick(0, 2000))
-        # same timestamp is rejected on the second observation
     other = IntegratedDecisionEngine()
     other.update(make_tick(0, 2000))
     with pytest.raises(ValueError, match="chronologically"):
