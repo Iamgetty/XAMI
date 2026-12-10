@@ -265,3 +265,51 @@ def test_checkpoint_store_is_scoped_to_feed_and_xauusd(tmp_path):
     assert store.load(feed_id="other-feed", symbol="XAUUSD") is None
     with pytest.raises(ValueError, match="exact XAUUSD"):
         store.save(feed_id="exness-mt5", symbol="XAUUSDm", state={})
+
+
+def test_checkpoint_rejects_naive_fingerprint_timestamp():
+    c, _ = collector([[]])
+    state = c.checkpoint_state()
+    state["last_poll_end"] = (START + timedelta(seconds=10)).isoformat()
+    state["latest_source_timestamp"] = (START + timedelta(seconds=9)).isoformat()
+    state["totals"]["successful_polls"] = 1
+    state["emitted_counts"] = [["2026-12-10T12:00:09", "4200.10", "4200.20", 1]]
+    state["totals"]["fetched_count"] = 1
+    state["totals"]["emitted_count"] = 1
+    with pytest.raises(ValueError, match="timezone-aware"):
+        c.restore_checkpoint(state)
+
+
+def test_checkpoint_rejects_nonfinite_or_crossed_fingerprint_prices():
+    c, _ = collector([[]])
+    state = c.checkpoint_state()
+    state["last_poll_end"] = (START + timedelta(seconds=10)).isoformat()
+    state["latest_source_timestamp"] = (START + timedelta(seconds=9)).isoformat()
+    state["totals"]["successful_polls"] = 1
+    state["emitted_counts"] = [[(START + timedelta(seconds=9)).isoformat(), "NaN", "4200.20", 1]]
+    state["totals"]["fetched_count"] = 1
+    state["totals"]["emitted_count"] = 1
+    with pytest.raises(ValueError, match="finite positive bid/ask"):
+        c.restore_checkpoint(state)
+
+
+def test_checkpoint_rejects_inconsistent_collection_counters():
+    c, _ = collector([[]])
+    state = c.checkpoint_state()
+    state["last_poll_end"] = (START + timedelta(seconds=10)).isoformat()
+    state["totals"]["successful_polls"] = 1
+    state["totals"]["fetched_count"] = 3
+    state["totals"]["emitted_count"] = 1
+    state["totals"]["overlap_suppressed_count"] = 1
+    with pytest.raises(ValueError, match="fetched/emitted counters"):
+        c.restore_checkpoint(state)
+
+
+def test_checkpoint_rejects_latest_source_timestamp_after_poll_cursor():
+    c, _ = collector([[]])
+    state = c.checkpoint_state()
+    state["last_poll_end"] = (START + timedelta(seconds=10)).isoformat()
+    state["latest_source_timestamp"] = (START + timedelta(seconds=11)).isoformat()
+    state["totals"]["successful_polls"] = 1
+    with pytest.raises(ValueError, match="exceeds poll cursor"):
+        c.restore_checkpoint(state)
