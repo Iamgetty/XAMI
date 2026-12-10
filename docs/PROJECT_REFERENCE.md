@@ -208,3 +208,6 @@ Branch `xami/archive-backup-restore-m5`; draft PR stacked on append-only archive
 
 
 **Validation update:** Exact final PR head `7612281027907c7d5fd3123330868c1422f66ffd` passed GitHub Actions XAMI CI run #244: https://github.com/Iamgetty/XAMI/actions/runs/48590574616 (246 tests passed, one existing Starlette/httpx deprecation warning). Two initial corruption-test failures were due to fixtures removing the append-only trigger; the tests now simulate external payload tampering while restoring the expected trigger structure. No application-code failure remained in the final run.
+
+
+**Replay validation update:** The archive backup/restore test suite now also restores a backup into a fresh `RawEventStore`, replays its append-ordered raw events through the existing normalizer and replay service, and verifies the reconstructed one-second XAUUSD snapshot. Application/test head `e735d8aeb6f9a783214aa4243d2b7aa87eede127` passed GitHub Actions XAMI CI run #246: https://github.com/Iamgetty/XAMI/actions/runs/48590908572 (247 tests passed, one existing Starlette/httpx deprecation warning).
