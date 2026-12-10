@@ -20,7 +20,7 @@ def make_fold(index, prices, strategy="short_momentum"):
     result = CostAwareEvaluator(EvaluationConfig(initial_cash=10_000)).run(
         ticks, {0: 1, len(ticks) - 2: 0},
     )
-    return BaselineFoldResult(strategy, index * 10, index * 10 + len(ticks), result)
+    return BaselineFoldResult(strategy, index, index * 10, index * 10 + len(ticks), result)
 
 
 def test_stability_summary_reports_fold_and_trade_distribution():
