@@ -14,6 +14,7 @@ XAMI is an independent research and engineering project for understanding and pa
 ## Repository map
 - app/: API, validated market contracts, market-state baseline, risk veto and paper decision log.
 - app/data/: provider-aware CSV ingestion, quality diagnostics, SQLite storage, chronological replay and causal tick features.
+- app/behavior/: causal market-behaviour descriptors, breakout state machine and offline-only outcome labels.
 - docs/research/: research questions, data contracts and validation protocols.
 - docs/experiments/: experiment template and registry.
 - tests/: automated tests.
@@ -63,9 +64,9 @@ The API rejects symbols other than XAUUSD. It does not connect to a broker, subm
 ## Milestones
 - M1 — Foundation: repository structure, validated tick contract, baseline state estimator, veto layer, paper decision log and CI.
 - M2 — Data pipeline: provider-aware CSV import, quality diagnostics, local storage, chronological replay and causal tick features. Licensed real-market dataset acquisition remains outstanding.
-- M3 — Market behaviour: event-based movement, volatility regime, false-breakout and reversal hypotheses.
+- M3 — Market behaviour: causal movement descriptors, breakout candidate/acceptance/rejection states, offline outcome labels and leakage tests. Empirical validation remains outstanding.
 - M4 — Evaluation: cost-aware event-driven backtester, walk-forward tests and benchmark comparisons.
 - M5 — Live paper trading: monitored feed adapter, latency/data-quality controls and operational kill switches.
 - M6 — Broker integration research: broker-specific execution model and independent safety review. Live execution requires explicit approval and is not enabled by this foundation.
 
-See docs/research/research-plan.md, docs/research/data-pipeline-and-feature-contract.md and docs/experiments/README.md.
+See docs/research/research-plan.md, docs/research/data-pipeline-and-feature-contract.md and docs/research/market-behaviour-hypotheses.md.
