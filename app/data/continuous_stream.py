@@ -213,10 +213,10 @@ class ContinuousXAUUSDStream:
     ) -> bool:
         """Stop the owned worker; optionally preserve pending quotes for restart."""
         with self._lifecycle_lock:
-            if self._recovery_state is not RecoveryState.READY:
-                raise RuntimeError("stream recovery must complete before stopping worker")
             if self._worker is None:
                 return True
+            if self._recovery_state is not RecoveryState.READY:
+                raise RuntimeError("stream recovery must complete before stopping worker")
             return self._worker.stop(drain=drain, timeout=timeout)
 
     def worker_snapshot(self) -> WorkerSnapshot | None:
