@@ -61,3 +61,23 @@ def test_manifest_loads_json(tmp_path):
     path=tmp_path/"manifest.json"
     path.write_text(json.dumps(manifest()),encoding="utf-8")
     assert DatasetManifest.load(path).dataset_id=="xauusd-example-001"
+
+def test_manifest_rejects_non_boolean_rights_flags():
+    with pytest.raises(ValueError, match="booleans"):
+        DatasetManifest.from_dict(manifest(attribution_required="yes"))
+    with pytest.raises(ValueError, match="booleans"):
+        DatasetManifest.from_dict(manifest(redistribution_allowed=1))
+
+@pytest.mark.parametrize("source_file", ["../outside.csv", "/tmp/outside.csv"])
+def test_checksum_verification_rejects_paths_outside_root(tmp_path, source_file):
+    item = DatasetManifest.from_dict(manifest(source_file=source_file))
+    with pytest.raises(ValueError, match="inside the dataset root"):
+        item.verify_file(tmp_path)
+
+def test_checksum_verification_rejects_symlink_escape(tmp_path):
+    outside = tmp_path.parent / "outside-xami-dataset.csv"
+    outside.write_bytes(b"not inside the dataset root")
+    (tmp_path / "escape.csv").symlink_to(outside)
+    item = DatasetManifest.from_dict(manifest(source_file="escape.csv"))
+    with pytest.raises(ValueError, match="inside the dataset root"):
+        item.verify_file(tmp_path)

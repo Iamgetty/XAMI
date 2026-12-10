@@ -64,6 +64,10 @@ class DatasetManifest:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} must not be empty")
+        if not isinstance(self.coverage_start, str) or not isinstance(self.coverage_end_exclusive, str):
+            raise ValueError("coverage bounds must be ISO-8601 timestamp strings")
+        if type(self.attribution_required) is not bool or type(self.redistribution_allowed) is not bool:
+            raise ValueError("attribution_required and redistribution_allowed must be booleans")
         if self.instrument != "XAUUSD":
             raise ValueError("XAMI dataset instrument must be XAUUSD")
         if self.market_type not in {"spot_otc","broker_cfd","other_spot"}:
@@ -97,7 +101,12 @@ class DatasetManifest:
             raise PermissionError("dataset rights are not approved for research")
 
     def verify_file(self, root: str | Path = ".") -> str:
-        path = Path(root) / self.source_file
+        root_path = Path(root).resolve()
+        path = (root_path / self.source_file).resolve()
+        try:
+            path.relative_to(root_path)
+        except ValueError as exc:
+            raise ValueError("source_file must resolve inside the dataset root") from exc
         if not path.is_file():
             raise FileNotFoundError(f"dataset file not found: {path}")
         digest = hashlib.sha256()
