@@ -221,3 +221,7 @@ Branch `xami/remote-archive-storage-m5`; implementation is a draft PR stacked on
 
 
 **S3 version-pinning hardening:** Publication read-back now requires and downloads the exact VersionId returned by PutObject (or the existing matching object's VersionId), rather than reading whichever version is current at the key. This closes a race where a separate writer could publish another version between upload and read-back. Exact-head CI evidence is recorded in PR #37 after the hardening tests pass.
+
+
+### M5 follow-up — Version-pinned remote archive restoration
+Branch `xami/remote-archive-restore-m5-v2`; draft PR stacked on the hardened S3 publisher PR #37. Adds `restore_archive_from_s3`: requires a versioned S3 bucket, pins a concrete object VersionId, verifies the expected customer-managed KMS key and COMPLIANCE retention metadata, streams that exact version to a temporary file, checks byte length and full-file SHA-256, validates SQLite integrity/schema/append-only triggers and every payload checksum, then restores through SQLite's online backup API into a separate previously nonexistent database. It never modifies the remote object or overwrites a destination. Tests use a fake versioned S3 client and cover successful recovery, wrong KMS key, missing version ID, corrupt bytes, event-count metadata tampering, overwrite refusal and missing COMPLIANCE retention. No real AWS account or data was used. A real cross-account restore drill and measured recovery objectives remain outstanding. See `docs/research/remote-archive-restore.md`.
