@@ -75,9 +75,12 @@ def _object_sha256(path: Path) -> tuple[str, int]:
     return digest.hexdigest(), size
 
 
-def _download_and_verify(client: Any, *, bucket: str, key: str, expected_archive_sha: str,
-                         expected_object_sha: str, expected_event_count: int) -> None:
-    response = client.get_object(Bucket=bucket, Key=key)
+def _download_and_verify(client: Any, *, bucket: str, key: str, version_id: str,
+                         expected_archive_sha: str, expected_object_sha: str,
+                         expected_event_count: int) -> None:
+    if not isinstance(version_id, str) or not version_id or version_id == "null":
+        raise ValueError("S3 publication did not return a concrete object version")
+    response = client.get_object(Bucket=bucket, Key=key, VersionId=version_id)
     body = response["Body"]
     fd, temporary_name = tempfile.mkstemp(prefix="xami-s3-verify-", suffix=".sqlite")
     os.close(fd)
@@ -172,6 +175,8 @@ def publish_archive_to_s3(
             ):
                 raise ValueError("existing content-addressed S3 object does not match required archive controls") from exc
             version_id = head.get("VersionId")
+            if not isinstance(version_id, str) or not version_id or version_id == "null":
+                raise ValueError("existing S3 archive has no concrete version ID") from exc
             existing_retention = head.get("ObjectLockRetainUntilDate")
             if existing_retention is None or existing_retention < retained_until:
                 raise PermissionError("existing S3 archive object has insufficient retention") from exc
@@ -181,6 +186,7 @@ def publish_archive_to_s3(
             client,
             bucket=bucket,
             key=key,
+            version_id=version_id,
             expected_archive_sha=local_report.archive_sha256,
             expected_object_sha=object_sha,
             expected_event_count=local_report.event_count,
