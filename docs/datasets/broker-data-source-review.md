@@ -207,3 +207,15 @@ Unverified for XAMI:
 6. Keep FXCM's public archive out of the XAUUSD candidate pool unless its instrument coverage or licence changes.
 
 No provider has been contacted, no account has been opened or connected, and no data has been acquired.
+
+
+### Additional IBKR and Saxo access constraints
+
+Further official documentation checks:
+- IBKR says historical API data has the same subscription requirements as live top-of-book data; its API may not return historical data where the instrument/data type is unavailable in TWS charts. General historical access therefore needs instrument-specific subscription verification: https://www.interactivebrokers.com/docs/tws-api/historical_data.html.
+- IBKR says real-time API data typically requires a paid market-data subscription; forex and cryptocurrency are stated exceptions, but that does not establish the subscription rule for a gold CFD/metal contract: https://www.interactivebrokers.com/support/faq/content/obtain-real-time-data-via-95554814.
+- IBKR tick-by-tick API documentation notes request limits, including no more than one tick-by-tick request for the same instrument within 15 seconds: https://interactivebrokers.github.io/tws-api/tick_data.html. This must be considered in adapter design and is not evidence of unlimited event delivery.
+- Saxo says non-Forex instrument market data is disabled by default in the live environment until enabled, and simulation provides delayed market data: https://openapi.help.saxo/hc/en-us/articles/4418427366289-How-do-I-enable-market-data.
+- Saxo OpenAPI distinguishes streaming Prices from lighter InfoPrices snapshots/streams; this is a delivery-interface distinction, not proof that every underlying quote event is exposed: https://developer.saxobank.com/openapi/learn/trade.
+
+These constraints further reduce assumptions: contract availability, account entitlement, market-data subscription, API pacing, and asset-specific permissions must all be checked before ranking a provider as operationally suitable.
