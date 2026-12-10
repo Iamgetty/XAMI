@@ -56,12 +56,20 @@ class RawEventStore:
         self._initialize()
 
     def _connect(self):
-        db = sqlite3.connect(self.path)
+        db = sqlite3.connect(self.path, timeout=30.0)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout = 30000")
+        db.execute("PRAGMA foreign_keys = ON")
+        # FULL sync asks SQLite to flush the WAL commit before reporting
+        # success. Actual guarantees still depend on filesystem/storage.
+        db.execute("PRAGMA synchronous = FULL")
         return db
 
     def _initialize(self) -> None:
         with self._connect() as db:
+            mode = db.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+            if str(mode).lower() != "wal":
+                raise RuntimeError(f"could not enable SQLite WAL mode: {mode}")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS raw_provider_events (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -291,6 +299,34 @@ class RawEventStore:
                     )
         finally:
             db.close()
+
+
+    def durability_status(self) -> dict[str, str | int]:
+        """Report effective SQLite durability settings for this database."""
+        with self._connect() as db:
+            journal_mode = str(db.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+            synchronous = int(db.execute("PRAGMA synchronous").fetchone()[0])
+            busy_timeout = int(db.execute("PRAGMA busy_timeout").fetchone()[0])
+        return {
+            "journal_mode": journal_mode,
+            "synchronous": synchronous,
+            "busy_timeout_ms": busy_timeout,
+        }
+
+    def integrity_check(self) -> tuple[str, ...]:
+        """Run SQLite's full integrity_check and return every reported result."""
+        with self._connect() as db:
+            rows = db.execute("PRAGMA integrity_check").fetchall()
+        return tuple(str(row[0]) for row in rows)
+
+    def checkpoint_wal(self, *, mode: str = "PASSIVE") -> tuple[int, int, int]:
+        """Request a WAL checkpoint; return SQLite's (busy, log, checkpointed) tuple."""
+        allowed = {"PASSIVE", "FULL", "RESTART", "TRUNCATE"}
+        if not isinstance(mode, str) or mode.upper() not in allowed:
+            raise ValueError("WAL checkpoint mode must be PASSIVE, FULL, RESTART or TRUNCATE")
+        with self._connect() as db:
+            row = db.execute(f"PRAGMA wal_checkpoint({mode.upper()})").fetchone()
+        return int(row[0]), int(row[1]), int(row[2])
 
     def verify_event(self, event_id: int) -> bool:
         """Verify stored bytes against the recorded SHA-256; missing IDs fail closed."""

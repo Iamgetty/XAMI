@@ -1,6 +1,9 @@
 import hashlib
 import sqlite3
+import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -141,3 +144,74 @@ def test_iter_events_rejects_invalid_batch_size(tmp_path, batch_size):
     store = RawEventStore(tmp_path / "raw.db")
     with pytest.raises(ValueError, match="batch_size must be a positive integer"):
         list(store.iter_events("provider-a", "feed-spot-1", batch_size=batch_size))
+
+
+def test_sqlite_archive_uses_full_wal_durability_settings(tmp_path):
+    store = RawEventStore(tmp_path / "durable.db")
+    status = store.durability_status()
+    assert status == {
+        "journal_mode": "wal",
+        "synchronous": 2,
+        "busy_timeout_ms": 30_000,
+    }
+    assert store.integrity_check() == ("ok",)
+    result = store.checkpoint_wal(mode="PASSIVE")
+    assert len(result) == 3
+
+
+def test_committed_event_survives_abrupt_process_exit(tmp_path):
+    database = tmp_path / "crash-committed.db"
+    script = """
+import os, sys
+from datetime import datetime, timezone
+from app.data.raw_event_store import RawEventStore
+store = RawEventStore(sys.argv[1])
+store.append(
+    provider="provider-a", feed_id="feed-spot-1", instrument="XAUUSD",
+    market_type="spot_otc", received_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    payload=b'{"bid":"2000.10","ask":"2000.20"}',
+    rights_status="research_approved", rights_evidence_ref="crash-test-rights",
+)
+os._exit(23)
+"""
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run([sys.executable, "-c", script, str(database)], cwd=root)
+    assert result.returncode == 23
+
+    reopened = RawEventStore(database)
+    events = list(reopened.iter_events("provider-a", "feed-spot-1"))
+    assert len(events) == 1
+    assert events[0].payload == b'{"bid":"2000.10","ask":"2000.20"}'
+    assert reopened.verify_event(events[0].event_id)
+    assert reopened.integrity_check() == ("ok",)
+
+
+def test_uncommitted_archive_mutation_rolls_back_after_abrupt_exit(tmp_path):
+    database = tmp_path / "crash-uncommitted.db"
+    store = RawEventStore(database)
+    event_id = append(store, payload=b'{"bid":"2000.10","ask":"2000.20"}')
+    script = """
+import os, sys
+from app.data.raw_event_store import RawEventStore
+store = RawEventStore(sys.argv[1])
+db = store._connect()
+db.execute("BEGIN IMMEDIATE")
+db.execute("UPDATE raw_provider_events SET payload = ? WHERE event_id = ?",
+           (b"partial-corruption", int(sys.argv[2])))
+os._exit(24)
+"""
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run([sys.executable, "-c", script, str(database), str(event_id)], cwd=root)
+    assert result.returncode == 24
+
+    reopened = RawEventStore(database)
+    event = list(reopened.iter_events("provider-a", "feed-spot-1"))[0]
+    assert event.payload == b'{"bid":"2000.10","ask":"2000.20"}'
+    assert reopened.verify_event(event_id)
+    assert reopened.integrity_check() == ("ok",)
+
+
+def test_wal_checkpoint_rejects_untrusted_mode_string(tmp_path):
+    store = RawEventStore(tmp_path / "wal-mode.db")
+    with pytest.raises(ValueError, match="WAL checkpoint mode"):
+        store.checkpoint_wal(mode="PASSIVE); DROP TABLE raw_provider_events; --")
