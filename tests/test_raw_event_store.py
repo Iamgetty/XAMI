@@ -114,6 +114,9 @@ def test_checksum_detects_payload_tampering(tmp_path):
     store = RawEventStore(path)
     event_id = append(store)
     with sqlite3.connect(path) as db:
+        # Simulate external file-level tampering after deliberately removing
+        # the application-level immutability guard.
+        db.execute("DROP TRIGGER raw_events_no_update")
         db.execute("UPDATE raw_provider_events SET payload = ? WHERE event_id = ?", (b"tampered", event_id))
     assert not store.verify_event(event_id)
 
@@ -195,6 +198,7 @@ import os, sys
 from app.data.raw_event_store import RawEventStore
 store = RawEventStore(sys.argv[1])
 db = store._connect()
+db.execute("DROP TRIGGER raw_events_no_update")
 db.execute("BEGIN IMMEDIATE")
 db.execute("UPDATE raw_provider_events SET payload = ? WHERE event_id = ?",
            (b"partial-corruption", int(sys.argv[2])))
@@ -215,3 +219,35 @@ def test_wal_checkpoint_rejects_untrusted_mode_string(tmp_path):
     store = RawEventStore(tmp_path / "wal-mode.db")
     with pytest.raises(ValueError, match="WAL checkpoint mode"):
         store.checkpoint_wal(mode="PASSIVE); DROP TABLE raw_provider_events; --")
+
+
+def test_raw_archive_rejects_updates_and_deletes(tmp_path):
+    path = tmp_path / "immutable.db"
+    store = RawEventStore(path)
+    event_id = append(store)
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute(
+                "UPDATE raw_provider_events SET payload = ? WHERE event_id = ?",
+                (b"replacement", event_id),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute("DELETE FROM raw_provider_events WHERE event_id = ?", (event_id,))
+    assert store.verify_event(event_id)
+    assert len(list(store.iter_events("provider-a", "feed-spot-1"))) == 1
+
+
+def test_archive_initialization_repairs_missing_immutability_triggers(tmp_path):
+    path = tmp_path / "trigger-repair.db"
+    store = RawEventStore(path)
+    event_id = append(store)
+    with sqlite3.connect(path) as db:
+        db.execute("DROP TRIGGER raw_events_no_update")
+    reopened = RawEventStore(path)
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute(
+                "UPDATE raw_provider_events SET payload = ? WHERE event_id = ?",
+                (b"changed", event_id),
+            )
+    assert reopened.verify_event(event_id)

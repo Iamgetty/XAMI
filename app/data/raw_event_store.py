@@ -92,6 +92,20 @@ class RawEventStore:
                 CREATE INDEX IF NOT EXISTS idx_raw_events_feed_received
                 ON raw_provider_events(provider, feed_id, received_at, event_id)
             """)
+            db.execute("""
+                CREATE TRIGGER IF NOT EXISTS raw_events_no_update
+                BEFORE UPDATE ON raw_provider_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'raw_provider_events is append-only');
+                END
+            """)
+            db.execute("""
+                CREATE TRIGGER IF NOT EXISTS raw_events_no_delete
+                BEFORE DELETE ON raw_provider_events
+                BEGIN
+                    SELECT RAISE(ABORT, 'raw_provider_events is append-only');
+                END
+            """)
 
     def append(
         self,
