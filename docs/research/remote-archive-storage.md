@@ -30,7 +30,7 @@ must be reviewed before operational use.
 3. Derive a content-addressed S3 object key from the complete SQLite backup byte digest.
 4. Require bucket versioning and Object Lock to be enabled.
 5. Publish with conditional create, SSE-KMS, COMPLIANCE retention and metadata.
-6. Download the object into a temporary file and independently verify its byte
+6. Pin the returned S3 VersionId, then download that exact version into a temporary file and independently verify its byte
    checksum, SQLite integrity, schema, append-only triggers, per-event payload
    hashes, logical archive digest and event count.
 7. Return success only after read-back and remote encryption/retention checks.
