@@ -186,3 +186,78 @@ def test_replay_preserves_append_order_when_receive_time_moves_backwards(tmp_pat
     )
     assert snapshot.event_count == 2
     assert "out_of_order_receive_timestamp" in snapshot.flags
+
+
+
+def test_checkpoint_failure_retry_does_not_aggregate_same_archive_event_twice(tmp_path, monkeypatch):
+    archive = RawEventStore(tmp_path / "raw.db")
+    checkpoints = ReplayCheckpointStore(tmp_path / "checkpoints.db")
+    event_id = add_event(archive, 1)
+    aggregator = OneSecondAggregator()
+    worker = service(archive, checkpoints, aggregator)
+
+    original_save = checkpoints.save
+    attempts = {"count": 0}
+
+    def fail_once(*args, **kwargs):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise OSError("simulated checkpoint disk failure")
+        return original_save(*args, **kwargs)
+
+    monkeypatch.setattr(checkpoints, "save", fail_once)
+    with pytest.raises(OSError, match="simulated checkpoint"):
+        worker.run()
+    # The quote was aggregated, but no progress checkpoint or session cursor
+    # was advanced. Retrying must save progress without double-counting it.
+    assert checkpoints.get("market-state-v1", "p1", "gold") is None
+
+    report = worker.run()
+    assert report.processed == 1
+    assert report.checkpoint.event_id == event_id
+    snap = aggregator.snapshot(
+        "p1", "gold", START.replace(microsecond=0),
+        created_at=START.replace(microsecond=0) + timedelta(seconds=1),
+    )
+    assert snap.event_count == 1
+
+
+def test_distinct_archive_ids_with_identical_quotes_are_not_deduplicated(tmp_path):
+    archive = RawEventStore(tmp_path / "raw.db")
+    checkpoints = ReplayCheckpointStore(tmp_path / "checkpoints.db")
+    payload = (
+        '{"provider":"p1","feed_id":"gold","instrument":"XAUUSD",'
+        f'"source_timestamp":"{START.isoformat()}",'
+        f'"received_at":"{START.isoformat()}",'
+        '"bid":"2000.10","ask":"2000.20","sequence_id":null}'
+    ).encode()
+    first = add_event(archive, 1, received_at=START, raw=payload)
+    second = add_event(archive, 2, received_at=START, raw=payload)
+    aggregator = OneSecondAggregator()
+    report = service(archive, checkpoints, aggregator).run()
+    assert first != second
+    assert report.processed == 2
+    snap = aggregator.snapshot(
+        "p1", "gold", START.replace(microsecond=0),
+        created_at=START.replace(microsecond=0) + timedelta(seconds=1),
+    )
+    assert snap.event_count == 2
+
+
+def test_reusing_archive_event_id_with_different_quote_content_fails(tmp_path):
+    from app.data.quote_contract import NormalizedQuote
+
+    aggregator = OneSecondAggregator()
+    original = NormalizedQuote(
+        provider="p1", feed_id="gold", instrument="XAUUSD",
+        source_timestamp=START, received_at=START,
+        bid=Decimal("2000.10"), ask=Decimal("2000.20"),
+    )
+    conflicting = NormalizedQuote(
+        provider="p1", feed_id="gold", instrument="XAUUSD",
+        source_timestamp=START, received_at=START,
+        bid=Decimal("2000.30"), ask=Decimal("2000.40"),
+    )
+    assert aggregator.ingest_archived(77, original) is True
+    with pytest.raises(ValueError, match="different quote content"):
+        aggregator.ingest_archived(77, conflicting)
