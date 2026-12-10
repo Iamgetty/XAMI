@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
@@ -89,7 +90,7 @@ def test_recovers_late_tick_inside_overlap_horizon():
     c.poll_once(end=START + timedelta(seconds=10))
     recovered = c.poll_once(end=START + timedelta(seconds=11))
     assert len(recovered) == 1
-    assert recovered[0].bid == 4200.11
+    assert recovered[0].bid == Decimal('4200.11')
 
 
 def test_empty_first_poll_advances_query_anchor_and_can_recover_within_overlap():
