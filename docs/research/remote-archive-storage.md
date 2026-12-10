@@ -27,7 +27,7 @@ must be reviewed before operational use.
 1. Create a verified local SQLite snapshot with the online backup API.
 2. Calculate both the logical archive digest (event IDs and payload hashes) and
    SHA-256 of the complete SQLite backup file.
-3. Derive a content-addressed S3 object key from the logical archive digest.
+3. Derive a content-addressed S3 object key from the complete SQLite backup byte digest.
 4. Require bucket versioning and Object Lock to be enabled.
 5. Publish with conditional create, SSE-KMS, COMPLIANCE retention and metadata.
 6. Download the object into a temporary file and independently verify its byte
