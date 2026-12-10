@@ -6,8 +6,8 @@ a ranking heuristic, not a calibrated probability of profit.
 from __future__ import annotations
 
 from collections import deque
-from datetime import datetime
-from dataclasses import dataclass
+from datetime import datetime, timezone
+from dataclasses import asdict, dataclass
 from math import isfinite
 from typing import Literal
 
@@ -71,6 +71,58 @@ class IntegratedDecisionEngine:
         self._ticks: deque[Tick] = deque(maxlen=self.config.long_lookback + 1)
         self._source: str | None = None
         self._last_timestamp = None
+
+    def checkpoint_state(self) -> dict:
+        """Export the causal rolling window needed to resume paper decisions."""
+        return {
+            "version": 1,
+            "config": asdict(self.config),
+            "source": self._source,
+            "last_timestamp": self._last_timestamp.isoformat() if self._last_timestamp else None,
+            "ticks": [tick.model_dump(mode="json") for tick in self._ticks],
+        }
+
+    def restore_checkpoint(self, state: dict) -> None:
+        """Restore into a fresh engine after validating config, feed and chronology."""
+        if self._ticks or self._source is not None or self._last_timestamp is not None:
+            raise RuntimeError("engine checkpoint can only be restored into a fresh engine")
+        if not isinstance(state, dict) or state.get("version") != 1:
+            raise ValueError("unsupported decision-engine checkpoint version")
+        if state.get("config") != asdict(self.config):
+            raise ValueError("decision-engine checkpoint configuration mismatch")
+        raw_ticks = state.get("ticks")
+        if not isinstance(raw_ticks, list) or len(raw_ticks) > self.config.long_lookback + 1:
+            raise ValueError("decision-engine checkpoint tick window is invalid")
+        try:
+            ticks = [Tick.model_validate(item) for item in raw_ticks]
+        except Exception as exc:
+            raise ValueError("decision-engine checkpoint contains an invalid tick") from exc
+        source = state.get("source")
+        if ticks:
+            if not isinstance(source, str) or not source:
+                raise ValueError("decision-engine checkpoint feed identity is missing")
+            if any(tick.source != source for tick in ticks):
+                raise ValueError("decision-engine checkpoint mixes provider feeds")
+            if any(right.timestamp <= left.timestamp for left, right in zip(ticks, ticks[1:])):
+                raise ValueError("decision-engine checkpoint ticks are not chronological")
+            last_raw = state.get("last_timestamp")
+            if not isinstance(last_raw, str):
+                raise ValueError("decision-engine checkpoint cursor is missing")
+            try:
+                last_timestamp = datetime.fromisoformat(last_raw)
+            except ValueError as exc:
+                raise ValueError("decision-engine checkpoint cursor is invalid") from exc
+            if last_timestamp.tzinfo is None or last_timestamp.utcoffset() is None:
+                raise ValueError("decision-engine checkpoint cursor must be timezone-aware")
+            if last_timestamp.astimezone(timezone.utc) != ticks[-1].timestamp:
+                raise ValueError("decision-engine checkpoint cursor does not match final tick")
+        else:
+            if source is not None or state.get("last_timestamp") is not None:
+                raise ValueError("empty decision-engine checkpoint has a non-empty cursor")
+            last_timestamp = None
+        self._ticks.extend(ticks)
+        self._source = source
+        self._last_timestamp = last_timestamp.astimezone(timezone.utc) if last_timestamp else None
 
     @staticmethod
     def _measure(window: list[Tick]) -> tuple[float, float]:
