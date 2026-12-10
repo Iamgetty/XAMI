@@ -130,7 +130,7 @@ def publish_archive_to_s3(
         local_backup = Path(directory) / "archive.sqlite"
         local_report = backup_archive(store, local_backup)
         object_sha, object_size = _object_sha256(local_backup)
-        key = f"{clean_prefix}/{local_report.archive_sha256}.sqlite"
+        key = f"{clean_prefix}/{object_sha}.sqlite"
 
         try:
             with local_backup.open("rb") as stream:
