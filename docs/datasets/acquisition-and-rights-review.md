@@ -13,6 +13,33 @@ Acquire a legally usable, provider-identified historical XAUUSD bid/ask dataset 
 7. Keep provider streams separate. One broker/OTC feed is not a consolidated global gold tape.
 8. Keep raw files immutable and out of Git unless the license explicitly permits committing and redistribution. Store manifests and derived audit reports in Git.
 
+## Free-source investigation — 2026-12-10
+
+### Candidate C: Dukascopy public XAUUSD history via dukascopy-node
+- Discovery page: https://www.dukascopy-node.app/instrument/xauusd
+- The downloader documents free XAUUSD tick and OHLC history, with tick and intraday bars from 2003-05-05; the interface supports bid/ask selection and UTC date ranges.
+- The downloader explicitly says it is an independent, unaffiliated tool using Dukascopy's publicly available APIs; it is not endorsed or vetted by Dukascopy Bank SA.
+- Status: **technical acquisition lead; rights pending**. Before ingesting, inspect the applicable Dukascopy terms and confirm that the intended internal research, model-training and any future commercial use are permitted. The downloader's MIT licence applies to the downloader software, not the market data.
+- This is currently the best first technical pilot candidate because it provides direct date-range selection and tick resolution, but it is not yet a legally approved dataset.
+
+### Candidate D: Touhid-HZ packaged Dukascopy-derived tick archives
+- 2025: https://github.com/Touhid-HZ/xauusd-tick-data-2025
+- 2026: https://github.com/Touhid-HZ/xauusd-tick-data-2026
+- The repositories describe weekly compressed CSVs with UTC millisecond timestamps, bid/ask, and per-side volume, sourced from Dukascopy's public feed. The 2026 repository reports approximately 90.4 million rows through early December; the 2025 repository reports approximately 71.4 million rows.
+- The repositories distinguish the MIT licence for code/packaging from the underlying data, which they say belongs to its original source and is redistributed for research purposes.
+- Status: **not approved**. Do not infer that MIT grants data rights. Verify the original source terms and the redistributor's authority before use. The 2026 archive is still updated, so record a fixed snapshot and checksum if it is later approved.
+
+### Candidate E: CarlosSilva1 DataFeedPrice / Hugging Face XAUUSD ticks
+- Repository: https://github.com/CarlosSilva1/DataFeedPrice/tree/main/XAUUSD
+- Dataset: https://huggingface.co/datasets/CarlosSilva1/xauusd-ticks
+- The repository describes approximately 286.8 million XAUUSD bid/ask observations from 2021-05-24 through 2026-05-24, millisecond UTC timestamps and Parquet partitions. The dataset page labels it CC BY 4.0 and the README describes an aggregated feed reconstructed from broker data for personal backtesting.
+- Status: **rights and upstream authority pending**. The public CC BY label is a claim to verify against the actual upstream broker/feed rights and the uploader's authority to grant it. The similarly named Arpanbh listing appears to mirror the same dataset and is not independent corroboration.
+
+### Candidate F: goldprice.dev free historical bars
+- Documentation: https://goldprice.dev/docs/historical
+- The free tier documents daily XAU/USD bars for the most recent 30 days, not historical tick-level bid/ask data.
+- Status: **supplementary only**. It cannot substitute for the tick-level bid/ask pilot required for XAMI's execution-aware evaluation.
+
 ## Candidate research — 2026-12-10
 
 ### Candidate A: Hugging Face CarlosSilva1/xauusd-ticks
