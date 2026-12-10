@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import pytest
+
 from app.data.mt5_polling import MT5IncrementalTickCollector
 from app.data.mt5_readonly import MT5ReadOnlyQuoteSource
 from app.data.mt5_checkpoint import MT5CheckpointStore
