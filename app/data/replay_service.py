@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import timezone
 from typing import Any, Mapping, Protocol
 
 from app.data.one_second_aggregator import OneSecondAggregator
@@ -69,7 +69,7 @@ class RawEventReplayService:
         self.batch_size = batch_size
         # The current aggregator is in-memory. A new service instance must
         # rebuild it from the archive; only this instance may use its cursor.
-        self._session_cursor: tuple[datetime, int] | None = None
+        self._session_cursor: int | None = None
 
     def run(self, *, max_events: int | None = None) -> ReplayReport:
         if max_events is not None and (
@@ -82,23 +82,18 @@ class RawEventReplayService:
         # Rebuild volatile aggregator state from the beginning after a process
         # restart. Checkpoints are durable progress evidence, not permission to
         # skip history when the downstream state itself is not durable.
-        cursor_time, cursor_id = self._session_cursor or (None, 0)
+        cursor_id = self._session_cursor or 0
         processed = 0
 
-        for event in self.archive.iter_events_after(
-            self.provider,
-            self.feed_id,
-            received_at=cursor_time,
-            event_id=cursor_id,
+        for event in self.archive.iter_events_after_id(
+            self.provider, self.feed_id, event_id=cursor_id,
             batch_size=self.batch_size,
         ):
             if max_events is not None and processed >= max_events:
                 break
             self._process(event)
-            event_cursor = (event.received_at, event.event_id)
-            if checkpoint is None or event_cursor > (
-                checkpoint.received_at, checkpoint.event_id
-            ):
+            event_cursor = event.event_id
+            if checkpoint is None or event_cursor > checkpoint.event_id:
                 checkpoint = self.checkpoints.save(
                     self.consumer_id,
                     self.provider,
