@@ -7,7 +7,7 @@ the same millisecond timestamp and bid/ask remain observationally ambiguous.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from time import perf_counter_ns
@@ -41,6 +41,9 @@ class MT5CollectionTotals:
     total_query_duration_ns: int = 0
     max_query_duration_ns: int = 0
     largest_observed_tick_gap: timedelta | None = None
+    failed_polls: int = 0
+    last_failure_type: str | None = None
+    last_failure_message: str | None = None
 
 
 class MT5IncrementalTickCollector:
@@ -116,19 +119,28 @@ class MT5IncrementalTickCollector:
         )
 
         started = self.monotonic_ns()
-        rows = self.source.read_history(query_start, end_utc, max_ticks=self.max_ticks)
-        duration = self.monotonic_ns() - started
-        if duration < 0:
-            raise RuntimeError("monotonic clock moved backwards")
-        if len(rows) >= self.max_ticks:
-            # A full batch may have been truncated by the terminal/API. Do not
-            # advance the cursor or claim coverage; retry with a smaller window.
-            raise RuntimeError(
-                f"MT5 returned max_ticks={self.max_ticks}; interval may be truncated, split the range"
+        try:
+            rows = self.source.read_history(query_start, end_utc, max_ticks=self.max_ticks)
+            duration = self.monotonic_ns() - started
+            if duration < 0:
+                raise RuntimeError("monotonic clock moved backwards")
+            if len(rows) >= self.max_ticks:
+                # A full batch may have been truncated by the terminal/API. Do not
+                # advance the cursor or claim coverage; retry with a smaller window.
+                raise RuntimeError(
+                    f"MT5 returned max_ticks={self.max_ticks}; interval may be truncated, split the range"
+                )
+            for quote in rows:
+                if quote.source_timestamp < query_start or quote.source_timestamp > end_utc:
+                    raise RuntimeError("MT5 returned a tick outside the requested polling interval")
+        except Exception as exc:
+            self._totals = replace(
+                self._totals,
+                failed_polls=self._totals.failed_polls + 1,
+                last_failure_type=type(exc).__name__,
+                last_failure_message=str(exc)[:500],
             )
-        for quote in rows:
-            if quote.source_timestamp < query_start or quote.source_timestamp > end_utc:
-                raise RuntimeError("MT5 returned a tick outside the requested polling interval")
+            raise
 
         self._emitted_counts = Counter({
             key: count
