@@ -70,10 +70,16 @@ def test_replay_checkpoint_isolated_and_cannot_move_backwards(tmp_path):
     )
     assert checkpoints.get("consumer-a", "p1", "gold") == first
     assert checkpoints.get("consumer-b", "p1", "gold") is None
+    # A later append may legitimately carry an older provider timestamp.
+    later = checkpoints.save(
+        "consumer-a", "p1", "gold",
+        received_at=START - timedelta(microseconds=1), event_id=11,
+    )
+    assert later.event_id == 11
     with pytest.raises(ValueError, match="cannot move backwards"):
         checkpoints.save(
             "consumer-a", "p1", "gold",
-            received_at=START - timedelta(microseconds=1), event_id=99,
+            received_at=START + timedelta(days=1), event_id=9,
         )
 
 
@@ -123,14 +129,14 @@ def test_replay_failure_does_not_advance_checkpoint(tmp_path):
     assert checkpoints.get("market-state-v1", "p1", "gold") is None
 
 
-def test_replay_uses_composite_cursor_for_same_receive_timestamp(tmp_path):
+def test_replay_cursor_uses_append_id_for_same_receive_timestamp(tmp_path):
     archive = RawEventStore(tmp_path / "raw.db")
     first = add_event(archive, 1, received_at=START)
     second = add_event(archive, 2, received_at=START)
     third = add_event(archive, 3, received_at=START + timedelta(microseconds=1))
 
-    remaining = list(archive.iter_events_after(
-        "p1", "gold", received_at=START, event_id=first, batch_size=1
+    remaining = list(archive.iter_events_after_id(
+        "p1", "gold", event_id=first, batch_size=1
     ))
     assert [event.event_id for event in remaining] == [second, third]
 
@@ -153,3 +159,30 @@ def test_replay_rejects_invalid_max_events(tmp_path, max_events):
     )
     with pytest.raises(ValueError, match="non-negative integer"):
         worker.run(max_events=max_events)
+
+
+
+def test_replay_preserves_append_order_when_receive_time_moves_backwards(tmp_path):
+    archive = RawEventStore(tmp_path / "out-of-order.db")
+    checkpoints = ReplayCheckpointStore(tmp_path / "checkpoints.db")
+    later_time = START + timedelta(microseconds=200)
+    earlier_time = START + timedelta(microseconds=100)
+    first_id = add_event(archive, 1, received_at=later_time)
+    second_id = add_event(archive, 2, received_at=earlier_time)
+
+    stored = list(archive.iter_events_after_id("p1", "gold", event_id=0, batch_size=1))
+    assert [event.event_id for event in stored] == [first_id, second_id]
+
+    aggregator = OneSecondAggregator()
+    worker = service(archive, checkpoints, aggregator, batch_size=1)
+    report = worker.run()
+    assert report.processed == 2
+    assert report.checkpoint.event_id == second_id
+    assert report.checkpoint.received_at == earlier_time
+
+    snapshot = aggregator.snapshot(
+        "p1", "gold", START.replace(microsecond=0),
+        created_at=START.replace(microsecond=0) + timedelta(seconds=1),
+    )
+    assert snapshot.event_count == 2
+    assert "out_of_order_receive_timestamp" in snapshot.flags

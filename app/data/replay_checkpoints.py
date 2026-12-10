@@ -1,5 +1,8 @@
 """Durable, per-consumer checkpoints for bounded raw XAUUSD replay.
 
+The archive's monotonic event_id, not provider receive time, is the replay
+ordering key because feed timestamps can arrive out of order.
+
 Delivery is at-least-once: a crash after downstream processing but before
 checkpoint commit may replay the last event. Consumers must tolerate retries.
 """
@@ -87,9 +90,8 @@ class ReplayCheckpointStore:
                 WHERE consumer_id = ? AND provider = ? AND feed_id = ?
             """, (consumer_id, provider, feed_id)).fetchone()
             if current is not None:
-                old_cursor = (current["received_at"], int(current["event_id"]))
-                new_cursor = (cursor_time, event_id)
-                if new_cursor < old_cursor:
+                old_event_id = int(current["event_id"])
+                if event_id < old_event_id:
                     raise ValueError("checkpoint cannot move backwards")
             db.execute("""
                 INSERT INTO replay_checkpoints (
