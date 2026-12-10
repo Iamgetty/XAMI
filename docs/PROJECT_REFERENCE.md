@@ -59,7 +59,7 @@ Branch `xami/cost-aware-evaluation-m4`; draft PR https://github.com/Iamgetty/XAM
 Branch `xami/walk-forward-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/6 against M4. Expanding chronological folds, disjoint test windows, optional embargo and separate trailing holdout. Head `4bb0390c8e310b99f5b4becc6c21d0cbdc09021f`; CI run `48554629328` passed. Windows are quote-count based.
 
 ### M4 follow-up — Time-based windows and session alignment
-Branch `xami/time-based-evaluation-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/7 against PR #6. Adds elapsed-UTC-duration folds, elapsed embargo, optional trailing holdout and caller-supplied session-boundary snapping. Session calendars are not hard-coded; caller must supply complete provider-specific boundaries. Synthetic tests validate mechanics only; empirical performance remains untested. Update with exact final-head CI evidence.
+Branch `xami/time-based-evaluation-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/7 against PR #6. Adds elapsed-UTC-duration folds, elapsed embargo, optional trailing holdout and caller-supplied session-boundary snapping. Session calendars are not hard-coded; caller must supply complete provider-specific boundaries. Synthetic tests validate mechanics only; empirical performance remains untested. Implementation head `5655e323e7b30db790912d29b33926f52225e49d` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48556567432. A documentation-only follow-up is pending its own exact-head CI check.
 
 ### M5 — Monitored live paper trading
 Only after M4 evidence: feed health, stale/outlier/disconnection handling, paper order lifecycle, monitoring, audit logs, alerts and kill switches. No real capital/live orders.
