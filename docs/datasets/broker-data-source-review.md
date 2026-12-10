@@ -119,3 +119,91 @@ Quality controls:
 6. Only after approval, acquire a small pilot sample, checksum it, register its manifest and run ingestion/quality diagnostics.
 
 No broker credentials, account tokens, raw market data, broker connections, orders or live execution are authorized by this review.
+
+
+## Additional provider/API findings — 2026-12-10
+
+This section records further official-documentation checks. It narrows the difference between a live price stream, a historical bar endpoint and a true historical bid/ask tick archive.
+
+### OANDA v20 — important live-stream sampling limitation
+
+Official endpoint reference: https://developer.oanda.com/rest-live-v20/pricing-ep/
+
+The documented pricing stream sends **at most four prices per second per instrument (one per 250 ms window)**. If multiple prices are created during a window, only the price in effect at the end of that window is sent. OANDA explicitly notes that subscribers may therefore miss intermediate prices during rapid movement and may observe different samples depending on stream-window alignment.
+
+Implications:
+- Do not call this a complete tick-by-tick tape.
+- It may be useful for a lower-frequency live context feed and broker-specific execution quote observation.
+- It is not sufficient by itself to reconstruct every quote change or validate microstructure features that depend on all quote events.
+- Historical bid/ask candle components are not historical tick records.
+
+Official user guide also documents historical candle requests with bid/ask/mid components and a maximum 5,000 candles per request: https://help.oanda.com/us/en/faqs/api-user-guide.htm.
+
+**Revised status:** high-priority candidate for live sampled quotes and historical bid/ask bars; raw tick completeness remains unproven and must be confirmed.
+
+### FXCM public tick archive — explicit personal-use restriction
+
+Official public repository: https://github.com/fxcm/MarketData
+
+The README lists its supported instruments (major/minor FX pairs) and does not list XAUUSD. It states timestamps are UTC, data points are indicative and based on lowest spreads available exclusively on Active Trader accounts, and the data is for personal use under its EULA.
+
+Implications:
+- The public archive is not a usable XAUUSD data source based on its published instrument list.
+- Its personal-use statement is not sufficient permission for XAMI commercial model development.
+- FXCM Pro remains a separate institutional enquiry; obtain explicit confirmation of XAUUSD spot-metal/CFD coverage and commercial research rights.
+
+Official FXCM Pro API page describes APIs with live feeds and historical prices and states the information is intended for institutional/professional clients: https://www.fxcm.com/pro/market-data/api/. Its historical-price page advertises tick-level history for its FX symbols, not proof of gold coverage.
+
+**Revised status:** public archive excluded for XAMI XAUUSD research; FXCM Pro only as a conditional institutional enquiry.
+
+### Interactive Brokers — historical bid/ask tick API candidate
+
+Official TWS API reference: https://www.interactivebrokers.com/docs/tws-api/doc/md/historical-ticks
+
+The API documents `reqHistoricalTicks` with `whatToShow="BID_ASK"`, a maximum of 1,000 data points per request, a three-year historical-tick availability limit, and a Level 1 Top of Book market-data subscription requirement.
+
+Unverified for XAMI:
+- Whether an eligible IBKR account and contract definition exposes the exact XAUUSD spot/CFD instrument required, rather than a gold future or another metal product.
+- Whether the relevant contract has historical bid/ask ticks available for the required periods.
+- Whether the market-data agreement permits the intended raw-data storage, model training and commercial use.
+- Any account permissions, subscriptions, pacing limits, API availability and regional restrictions.
+
+**Status: conditional technical candidate.** The API supports historical bid/ask tick requests in principle, but that alone does not prove XAUUSD contract availability or commercial rights. Keep futures and spot/CFD instruments strictly separate.
+
+### Saxo OpenAPI — bid/ask historical chart candidate, not tick evidence
+
+Official API overview: https://www.home.saxo/platforms/api  
+Historical price documentation: https://openapi.help.saxo/hc/en-us/articles/4405260778653-How-can-I-get-historical-prices  
+Current chart endpoint note: https://openapi.help.saxo/hc/en-us/articles/4417053702801-How-can-I-get-historical-daily-closing-prices
+
+Saxo documents streaming quotes and historical chart data. Its historical FX examples return bid/ask OHLC fields. The current daily-price help article notes Chart v1 is retired and uses Chart v3.
+
+Unverified for XAMI:
+- Whether XAUUSD is exposed to the relevant Saxo account as the precise instrument/asset type we need.
+- Available historical depth and minimum chart horizon for that instrument.
+- Whether raw bid/ask tick history is available (bar OHLC examples do not establish this).
+- Commercial rights for storage, model training and onward commercial use.
+
+**Status: candidate for historical bid/ask bars and live quote enquiry; tick-level suitability not established.**
+
+## Updated capability matrix
+
+| Provider | Live quote evidence | Historical evidence | XAUUSD tick status | Commercial rights |
+|---|---|---|---|---|
+| OANDA v20 | Stream documented; max 4 price updates/sec/instrument, intermediate changes may be omitted | Bid/ask candles documented | Not proven; stream is sampled, not complete tick tape | Must confirm |
+| FXCM public archive | Public archive is historical files, not live feed | Tick archive for listed FX pairs | XAUUSD absent from published instrument list | Personal-use EULA statement; unsuitable for assumed commercial use |
+| FXCM Pro | Institutional live feed/API advertised | Tick-level history advertised for FX symbols | XAUUSD not proven | Must negotiate/confirm |
+| Interactive Brokers | Live market data/API exists; instrument-specific access to verify | Historical `BID_ASK` ticks API; last 3 years; Level 1 subscription | Contract-specific XAUUSD availability unverified | Must confirm |
+| Saxo OpenAPI | Streaming quotes documented | Historical bid/ask OHLC for FX examples | Raw XAUUSD ticks unproven | Must confirm |
+| TickDataDownload | Not established by cited page | Advertised historical XAUUSD bid/ask ticks | Vendor claims; provenance/sample pending | Must verify contract and rights |
+
+## Revised acquisition priorities
+
+1. **OANDA:** ask first about XAUUSD instrument access, historical tick completeness beyond sampled stream, historical bid/ask depth, and rights for storing/training/commercial use.
+2. **Interactive Brokers:** request confirmation of exact spot/CFD XAUUSD contract availability, historical BID_ASK tick permissions and three-year limit, plus data-use rights.
+3. **FXCM Pro:** ask whether spot-metal XAUUSD is available in the institutional CFD feed and in historical tick packages.
+4. **Saxo:** verify the XAUUSD instrument/asset type, chart history and whether tick-level access exists; do not treat FX OHLC examples as proof of gold coverage.
+5. **TickDataDownload:** request source provenance, sample, coverage/gap report and signed rights terms before any purchase.
+6. Keep FXCM's public archive out of the XAUUSD candidate pool unless its instrument coverage or licence changes.
+
+No provider has been contacted, no account has been opened or connected, and no data has been acquired.
