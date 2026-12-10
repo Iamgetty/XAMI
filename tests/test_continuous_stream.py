@@ -158,6 +158,7 @@ def test_stream_requires_explicit_registration_and_bounds_feed_count(tmp_path):
             rights_status="research_approved",
             rights_evidence_ref="approved-data-contract",
         )
+    stream.recover()
     with pytest.raises(KeyError, match="must be registered"):
         stream.ingest("broker-b", "another-gold-feed", make_payload(T0), received_at=T0)
     assert stream.stats().registered_feeds == 1
