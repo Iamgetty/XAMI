@@ -12,8 +12,14 @@ class MarketStateEstimator:
         capacity = max(settings.volatility_window, settings.momentum_window) + 1
         self._mids: deque[float] = deque(maxlen=capacity)
         self._last_timestamp = None
+        self._source: str | None = None
 
     def update(self, tick: Tick) -> MarketState:
+        if self._source is None:
+            self._source = tick.source
+        elif tick.source != self._source:
+            raise ValueError("market-state estimator accepts one provider stream at a time")
+
         if self._last_timestamp is not None and tick.timestamp <= self._last_timestamp:
             raise ValueError("ticks must arrive in strictly increasing timestamp order")
 
