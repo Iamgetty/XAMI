@@ -70,3 +70,11 @@ Official MQL5 references:
 - OnTick event coalescing: https://www.mql5.com/en/docs/event_handlers/ontick
 - CopyTicks terminal history and synchronization: https://www.mql5.com/en/docs/series/copyticks
 - Event queue behavior: https://www.mql5.com/en/docs/event_handlers
+
+
+## Poll telemetry and truncation safeguards
+Extended `MT5IncrementalTickCollector` with an immutable `last_metrics` snapshot after each successful poll. It records the queried UTC interval, monotonic query duration, fetched row count, emitted row count, overlap-suppressed row count and largest gap between distinct source timestamps observed in that returned batch. The largest gap is a diagnostic of observed records, not proof of missing events or market inactivity.
+
+The collector now fails closed when a query returns `max_ticks` rows: a full batch may be truncated by the terminal/API, so it does not advance its cursor or publish a successful metrics snapshot. The caller must retry with a smaller interval. This is conservative because the exact result-count ceiling and truncation semantics need validation against the MT5 bridge/server.
+
+Synthetic tests cover metrics arithmetic, monotonic duration, full-batch rejection without cursor advancement, and prior overlap behavior. These tests do not measure actual broker performance.
