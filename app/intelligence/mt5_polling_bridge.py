@@ -7,9 +7,10 @@ receive time, and terminal structures are not original wire payload bytes.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.data.mt5_polling import MT5IncrementalTickCollector, MTPollMetrics
+from app.data.mt5_checkpoint import MT5CheckpointStore
 from app.intelligence.decision_engine import DecisionSnapshot, IntegratedDecisionEngine
 
 
@@ -43,6 +44,65 @@ class MT5PollingIntelligenceBridge:
     @property
     def last_processed_timestamp(self) -> datetime | None:
         return self._last_processed_timestamp
+
+    def save_checkpoint(self, store: MT5CheckpointStore) -> None:
+        """Atomically persist collector and decision-window state after handoff commits."""
+        if self._last_processed_timestamp != self.engine._last_timestamp:
+            raise RuntimeError("bridge and decision-engine cursors are inconsistent")
+        store.save(
+            feed_id=self.collector.source.feed_id,
+            symbol=self.collector.source.symbol,
+            state={
+                "bridge_version": 1,
+                "collector": self.collector.checkpoint_state(),
+                "engine": self.engine.checkpoint_state(),
+                "last_processed_timestamp": (
+                    self._last_processed_timestamp.isoformat()
+                    if self._last_processed_timestamp else None
+                ),
+            },
+        )
+
+    def load_checkpoint(self, store: MT5CheckpointStore) -> bool:
+        """Restore collector and engine together; never restore only one side."""
+        state = store.load(
+            feed_id=self.collector.source.feed_id,
+            symbol=self.collector.source.symbol,
+        )
+        if state is None:
+            return False
+        if not isinstance(state, dict) or state.get("bridge_version") != 1:
+            raise ValueError("unsupported MT5 intelligence checkpoint version")
+        collector_state = state.get("collector")
+        engine_state = state.get("engine")
+        if not isinstance(collector_state, dict) or not isinstance(engine_state, dict):
+            raise ValueError("MT5 intelligence checkpoint is incomplete")
+        raw_cursor = state.get("last_processed_timestamp")
+        if raw_cursor is None:
+            cursor = None
+        else:
+            if not isinstance(raw_cursor, str):
+                raise ValueError("bridge checkpoint cursor must be an ISO timestamp")
+            try:
+                cursor = datetime.fromisoformat(raw_cursor)
+            except ValueError as exc:
+                raise ValueError("bridge checkpoint cursor is invalid") from exc
+            if cursor.tzinfo is None or cursor.utcoffset() is None:
+                raise ValueError("bridge checkpoint cursor must be timezone-aware")
+            cursor = cursor.astimezone(timezone.utc)
+        if self._last_processed_timestamp is not None:
+            raise RuntimeError("bridge checkpoint can only be restored into a fresh bridge")
+        self.collector.restore_checkpoint(collector_state)
+        self.engine.restore_checkpoint(engine_state)
+        if cursor != self.engine._last_timestamp:
+            raise ValueError("bridge cursor does not match decision-engine checkpoint")
+        if cursor is not None and (
+            self.collector.latest_source_timestamp is None
+            or cursor > self.collector.last_poll_end
+        ):
+            raise ValueError("bridge cursor is outside the collector checkpoint range")
+        self._last_processed_timestamp = cursor
+        return True
 
     def poll_once(self, *, end: datetime) -> MT5IntelligencePoll:
         quotes = self.collector.poll_once(end=end)
