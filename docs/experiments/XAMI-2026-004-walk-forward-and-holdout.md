@@ -1,7 +1,7 @@
 # Experiment XAMI-2026-004 — Chronological walk-forward and holdout governance
 
 **Milestone:** M4 follow-up  
-**Status:** Implementation submitted for CI; no strategy-performance result  
+**Status:** Implementation CI passed on code commit `ab29ee822c7e0ab5a2d6c10daf189e88d3476a5b`; no strategy-performance result  
 **Instrument:** XAUUSD only  
 **Branch:** `xami/walk-forward-m4`
 
@@ -39,7 +39,7 @@ Synthetic unit tests verify expanding windows, disjoint test periods, embargo se
 3. Walk-forward evaluation executes only test-window intents.
 4. Holdout evaluation is separate and accepts only holdout-indexed intents.
 5. The same cost-aware evaluator is used for fold and holdout execution.
-6. CI passes on the exact final PR head.
+6. CI passes on the exact final PR head. Implementation commit `ab29ee822c7e0ab5a2d6c10daf189e88d3476a5b` passed GitHub Actions run `48554498339`.
 
 ## Data and empirical status
 
