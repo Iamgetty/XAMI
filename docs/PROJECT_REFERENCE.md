@@ -315,3 +315,6 @@ The user confirmed that the exact gold symbol in their Exness MT5 Market Watch i
 
 ### Causal acceleration and reversal-risk integration
 The integrated XAUUSD decision snapshot now includes past-only acceleration, rolling return volatility, latest-move expansion, simple price structure and a reversal-risk label. A directional candidate is vetoed when the change between the latest two quote returns materially opposes the established movement. The acceleration threshold is expressed in basis points per observation and is cadence-dependent; it is an uncalibrated research guard, not a guaranteed reversal detector. Synthetic regression coverage confirms a reversal-shaped sequence produces NO_TRADE. This adds no broker execution or live trading functionality.
+
+
+**Causal acceleration/reversal-risk validation:** Exact implementation/test head `74ab079b7ef29a900c872f47d3c5fae5c741682b` passed XAMI CI run #377: **342 passed, 1 existing Starlette/httpx deprecation warning**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48671716249. This validates synthetic mechanics only; acceleration thresholds remain cadence-dependent research defaults and do not establish reversal prediction or profitability.
