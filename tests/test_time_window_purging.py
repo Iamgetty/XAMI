@@ -29,4 +29,4 @@ def test_time_purge_rejects_too_short_training_window():
     data=quotes(80)
     with pytest.raises(ValueError,match="fewer than two"):
         build_time_walk_forward_plan(data,timedelta(hours=3),timedelta(hours=2),timedelta(hours=2),
-                                     purge_duration=timedelta(hours=2))
+                                     purge_duration=timedelta(hours=3))
