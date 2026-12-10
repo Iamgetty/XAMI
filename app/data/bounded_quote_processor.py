@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from threading import Lock
+from threading import Event, Lock
 
 from app.data.one_second_aggregator import OneSecondAggregator
 from app.data.quote_contract import NormalizedQuote
@@ -42,6 +42,7 @@ class BoundedQuoteProcessor:
         self.capacity = capacity
         self._pending: deque[NormalizedQuote] = deque()
         self._lock = Lock()
+        self._pending_event = Event()
         self._accepted = 0
         self._processed = 0
         self._rejected_full = 0
@@ -56,6 +57,7 @@ class BoundedQuoteProcessor:
                 )
             self._pending.append(quote)
             self._accepted += 1
+            self._pending_event.set()
 
     def process_one(self) -> bool:
         """Process the oldest pending quote; return False when the queue is empty."""
@@ -67,6 +69,8 @@ class BoundedQuoteProcessor:
             self.aggregator.ingest(quote)
             self._pending.popleft()
             self._processed += 1
+            if not self._pending:
+                self._pending_event.clear()
             return True
 
     def drain(self, *, max_events: int | None = None) -> int:
@@ -91,3 +95,13 @@ class BoundedQuoteProcessor:
                 processed=self._processed,
                 rejected_full=self._rejected_full,
             )
+
+    def wait_for_pending(self, timeout: float | None = None) -> bool:
+        """Wait until pending work exists; return False when the timeout expires."""
+        if timeout is not None and timeout < 0:
+            raise ValueError("timeout must be non-negative or None")
+        return self._pending_event.wait(timeout)
+
+    def wake(self) -> None:
+        """Wake a waiting consumer so it can observe a lifecycle signal."""
+        self._pending_event.set()
