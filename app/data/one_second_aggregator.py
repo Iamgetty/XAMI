@@ -112,7 +112,10 @@ class OneSecondAggregator:
             self._event_count[key] = max(0, self._event_count.get(key, 0) - removed)
         history = self._received_history.get(key, [])
         if history:
-            self._received_history[key] = [stamp for stamp in history if stamp >= cutoff]
+            older = [stamp for stamp in history if stamp < cutoff]
+            recent = [stamp for stamp in history if stamp >= cutoff]
+            # Retain one predecessor as a stale-state anchor for replay snapshots.
+            self._received_history[key] = ([max(older)] if older else []) + recent
         self._retained_from[key] = cutoff
 
     def ingest(self, quote: NormalizedQuote) -> None:
