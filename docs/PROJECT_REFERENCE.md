@@ -322,3 +322,7 @@ The integrated XAUUSD decision snapshot now includes past-only acceleration, rol
 
 ### Causal breakout-state integration
 The integrated XAUUSD decision engine now reuses the existing `CausalBehaviourEngine` for past-only acceleration, volatility, structure and breakout state. The decision snapshot exposes breakout status/level. Directional decisions abstain while a breakout is pending confirmation, after a rejected breakout, and when an accepted breakout conflicts with the candidate direction. Behaviour parameters are part of the engine configuration and checkpoint identity. This is a conservative rule-based filter, not proof of predictive value; it can reduce signal frequency and requires evaluation on licensed real XAUUSD bid/ask data.
+
+
+### Breakout-state checkpoint continuity
+The causal behaviour engine now persists its rolling XAUUSD window, feed/cursor identity, pending breakout level/count and last breakout status in a validated versioned checkpoint. The integrated decision-engine checkpoint now uses version 2 and includes the complete behaviour checkpoint; older version-1 checkpoints are rejected rather than silently dropping breakout context. Restore does not synthesize a market tick. Regression tests cover pending confirmation continuity and malformed pending state.

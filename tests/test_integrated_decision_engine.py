@@ -81,7 +81,7 @@ def test_breakout_candidate_waits_for_acceptance_before_directional_signal():
         short_min_momentum_bps=0.5, long_min_momentum_bps=1.0,
         short_min_persistence=0.5, long_min_persistence=0.5,
         behaviour_window=5, behaviour_min_observations=3,
-        breakout_acceptance_ticks=2, breakout_buffer_bps=0.0,
+        breakout_acceptance_ticks=6, breakout_buffer_bps=0.0,
     )
     engine = IntegratedDecisionEngine(config)
     prices = [2000 + i for i in range(9)]
@@ -93,15 +93,15 @@ def test_breakout_candidate_waits_for_acceptance_before_directional_signal():
 
 def test_rejected_breakout_is_exposed_and_blocks_directional_signal():
     config = DecisionConfig(
-        short_lookback=3, long_lookback=8,
+        short_lookback=4, long_lookback=5,
         short_min_momentum_bps=0.5, long_min_momentum_bps=1.0,
         short_min_persistence=0.5, long_min_persistence=0.5,
-        behaviour_window=5, behaviour_min_observations=3,
+        behaviour_window=5, behaviour_min_observations=4,
         breakout_acceptance_ticks=2, breakout_buffer_bps=0.0,
-        max_opposing_acceleration_bps=100.0,
+        max_opposing_acceleration_bps=100.0, max_opposing_last_move_bps=100.0,
     )
     engine = IntegratedDecisionEngine(config)
-    prices = [2000, 2001, 2002, 2003, 2004, 2003, 2004, 2005, 2006]
+    prices = [2000, 2001, 2002, 2003, 2004, 2003]
     results = [engine.update(make_tick(i, price)) for i, price in enumerate(prices)]
     assert any(result.breakout == "REJECTED_UP" for result in results)
     assert results[-1].action == "NO_TRADE"

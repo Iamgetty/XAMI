@@ -29,3 +29,7 @@ The integrated engine now calculates acceleration (the change between the latest
 
 ## Causal breakout-state integration
 The integrated decision engine now consumes the existing `CausalBehaviourEngine` on each XAUUSD quote rather than maintaining a second, parallel set of acceleration/volatility/structure calculations. Decision snapshots expose breakout state and level. Directional signals abstain while a breakout is only a candidate, after a rejected breakout, or when an accepted breakout conflicts with the candidate direction. The behaviour window, minimum observations, acceptance count and breakout buffer are explicit configuration fields and are included in checkpoint configuration identity. This is a conservative confirmation gate; it may delay or suppress valid trends and is not a predictive guarantee. Synthetic tests cover candidate waiting and false-breakout abstention.
+
+
+## Breakout state checkpoint continuity
+The causal behaviour engine now exports and validates its own versioned checkpoint, including its rolling quote window, provider/cursor identity, pending breakout confirmation counter and last breakout status. The integrated decision-engine checkpoint now uses version 2 and includes this complete behaviour state, so older version-1 decision checkpoints are rejected rather than silently losing breakout context. Restore reconstructs the current behaviour snapshot without synthesizing a new market observation. Tests cover pending-breakout restart continuity and malformed pending state.

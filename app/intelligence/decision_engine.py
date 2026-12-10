@@ -104,19 +104,19 @@ class IntegratedDecisionEngine:
     def checkpoint_state(self) -> dict:
         """Export the causal rolling window needed to resume paper decisions."""
         return {
-            "version": 1,
+            "version": 2,
             "config": asdict(self.config),
             "source": self._source,
             "last_timestamp": self._last_timestamp.isoformat() if self._last_timestamp else None,
             "ticks": [tick.model_dump(mode="json") for tick in self._ticks],
-            "behaviour_ticks": [tick.model_dump(mode="json") for tick in self._behaviour._ticks],
+            "behaviour_state": self._behaviour.checkpoint_state(),
         }
 
     def restore_checkpoint(self, state: dict) -> None:
         """Restore into a fresh engine after validating config, feed and chronology."""
         if self._ticks or self._source is not None or self._last_timestamp is not None:
             raise RuntimeError("engine checkpoint can only be restored into a fresh engine")
-        if not isinstance(state, dict) or state.get("version") != 1:
+        if not isinstance(state, dict) or state.get("version") != 2:
             raise ValueError("unsupported decision-engine checkpoint version")
         if state.get("config") != asdict(self.config):
             raise ValueError("decision-engine checkpoint configuration mismatch")
@@ -150,22 +150,18 @@ class IntegratedDecisionEngine:
             if source is not None or state.get("last_timestamp") is not None:
                 raise ValueError("empty decision-engine checkpoint has a non-empty cursor")
             last_timestamp = None
-        behaviour_raw = state.get("behaviour_ticks", raw_ticks)
-        if not isinstance(behaviour_raw, list) or len(behaviour_raw) > self.config.behaviour_window + 1:
-            raise ValueError("decision-engine checkpoint behaviour window is invalid")
-        try:
-            behaviour_ticks = [Tick.model_validate(item) for item in behaviour_raw]
-        except Exception as exc:
-            raise ValueError("decision-engine checkpoint contains invalid behaviour ticks") from exc
-        if any(item.source != source for item in behaviour_ticks):
-            raise ValueError("decision-engine checkpoint behaviour feed mismatch")
-        if any(right.timestamp <= left.timestamp for left, right in zip(behaviour_ticks, behaviour_ticks[1:])):
-            raise ValueError("decision-engine checkpoint behaviour ticks are not chronological")
-        if ticks and (not behaviour_ticks or behaviour_ticks[-1].timestamp != ticks[-1].timestamp):
+        behaviour_state = state.get("behaviour_state")
+        if not isinstance(behaviour_state, dict):
+            raise ValueError("decision-engine checkpoint behaviour state is missing")
+        candidate = CausalBehaviourEngine(window=self.config.behaviour_window, min_observations=self.config.behaviour_min_observations, acceptance_ticks=self.config.breakout_acceptance_ticks, breakout_buffer_bps=self.config.breakout_buffer_bps)
+        candidate.restore_checkpoint(behaviour_state)
+        if ticks and candidate._last_timestamp != ticks[-1].timestamp:
             raise ValueError("decision-engine checkpoint behaviour cursor mismatch")
+        if not ticks and candidate._last_timestamp is not None:
+            raise ValueError("empty decision-engine checkpoint has behaviour observations")
         self._ticks.extend(ticks)
-        for item in behaviour_ticks:
-            self._behaviour.update(item)
+        self._behaviour = candidate
+        self._last_behaviour = candidate.current_snapshot()
         self._source = source
         self._last_timestamp = last_timestamp.astimezone(timezone.utc) if last_timestamp else None
 
