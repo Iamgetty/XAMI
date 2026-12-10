@@ -307,6 +307,10 @@ def test_recovery_rebuilds_prior_archive_before_live_ingestion(tmp_path):
     assert stream.recovery_state() is RecoveryState.REQUIRED
     with pytest.raises(RuntimeError, match="recovery must complete"):
         stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
+    with pytest.raises(RuntimeError, match="recovery must complete"):
+        stream.start_worker()
+    with pytest.raises(RuntimeError, match="recovery must complete"):
+        stream.process_pending()
 
     reports = stream.recover(batch_size=1)
     assert reports[("broker-a", "spot-gold")].restored_quotes == 1
