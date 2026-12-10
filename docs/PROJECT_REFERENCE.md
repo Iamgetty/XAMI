@@ -50,7 +50,7 @@ Risk veto can block any action. Missing, stale, invalid or conflicting data fail
 - `app/`: API, market contracts, state baseline, risk veto and paper decision log.
 - `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay and causal tick features.
 - `app/behavior/`: causal descriptors, breakout state machine and offline labels.
-- `app/evaluation/`: cost-aware event-driven historical evaluation.
+- `app/evaluation/`: cost-aware event-driven evaluation and chronological validation partitions.
 - `docs/research/`, `docs/experiments/`, `tests/`, `.github/workflows/`.
 
 Keep raw data, causal features, offline labels, descriptions, decisions, risk approval and paper simulation separated.
@@ -66,10 +66,11 @@ Branch `xami/data-intelligence-m2`; PR https://github.com/Iamgetty/XAMI/pull/2. 
 ### M3 — Market behaviour intelligence
 Branch `xami/market-behaviour-m3`; PR https://github.com/Iamgetty/XAMI/pull/3. Causal momentum, acceleration, persistence, volatility, range expansion, structure descriptors, breakout candidate/acceptance/rejection and offline future labels. Latest implementation head recorded: `836f7ec9305ad2ababd95465b514e96ce31847c7`. GitHub Actions push runs for this exact SHA: two completed successfully. Empirical validation is not complete.
 
-### M4 — Cost-aware evaluation foundation
-Branch `xami/cost-aware-evaluation-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/5 against M3. Implements deterministic event-driven evaluation of externally generated target-position intents with bid/ask execution, minimum quote latency, spread rejection, adverse slippage, commission, financing assumptions, partial fills, end-of-data liquidation attempts with residual open-unit/unrealized-P&L reporting, equity curve and basic metrics. GitHub Actions run `48508022261` passed for implementation commit `28dcf7120b8a6937a4bd6d99625fee11f2520424`. Synthetic tests validate mechanics only; no market-performance conclusion is available.
+### M4 — Cost-aware evaluation
+Branch `xami/cost-aware-evaluation-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/5 against M3. Bid/ask-aware event-driven evaluator, quote latency, spread rejection, slippage, commission, financing assumptions, partial fills, end-of-data liquidation attempts, residual open exposure and performance metrics. Latest M4 engine commit `024dc963a81c4304a54ba32e52f20132ac212120`; GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48508343253 completed successfully for that exact SHA. Synthetic fixtures validate mechanics only.
 
-M4 follow-up still required: licensed XAUUSD bid/ask data, wall-clock latency, broker-specific contract/cost specifications, walk-forward and untouched-holdout orchestration, baselines, confidence intervals and empirical evaluation.
+### M4 follow-up — Walk-forward partitions and holdout governance
+Branch `xami/walk-forward-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/6 against M4. Adds expanding chronological training windows, disjoint test windows, optional embargo gaps, a trailing holdout excluded from fold tests, and separate fold/holdout evaluation using the cost-aware engine. Observation-count based only; caller must ensure causal intent generation. Implementation commit `ab29ee822c7e0ab5a2d6c10daf189e88d3476a5b` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48554498339. The PR description records CI evidence for the final head after the documentation update. No licensed historical XAUUSD data or strategy-performance evidence exists.
 
 ### M5 — Monitored live paper trading
 Only after M4 evidence: feed adapter/health, stale/outlier/disconnection handling, paper order lifecycle, monitoring, audit logs, alerts and kill switches. No real capital/live orders.
@@ -79,7 +80,7 @@ Only after paper evidence and explicit approval: broker contract specifications,
 
 ## 9. Open dependencies
 
-Acquire licensed historical XAUUSD bid/ask tick data with source/coverage metadata. Define actual elapsed-time horizons and session/time-zone conventions. Establish realistic cost assumptions. Validate behaviour definitions on real data. Define risk limits and abstention policy. Keep CI evidence tied to exact head SHA.
+Acquire licensed historical XAUUSD bid/ask tick data with source/coverage metadata. Define actual elapsed-time horizons and session/time-zone conventions. Establish realistic cost assumptions. Validate behaviour definitions on real data. Define risk limits and abstention policy. Implement wall-clock folds, purge/embargo based on label horizon, baselines and uncertainty analysis. Keep CI evidence tied to exact head SHA.
 
 ## 10. Mandatory PR and continuity protocol
 
