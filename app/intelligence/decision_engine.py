@@ -244,7 +244,7 @@ class IntegratedDecisionEngine:
                 short_momentum, long_momentum, short_persistence, long_persistence,
                 spread_bps, "UNCONFIRMED_TREND", True)
 
-        if behaviour.reversal_risk == "ELEVATED" and behaviour.momentum_bps * behaviour.acceleration_bps < 0 and abs(behaviour.acceleration_bps) >= self.config.max_opposing_acceleration_bps:
+        if behaviour.momentum_bps * behaviour.acceleration_bps < 0 and abs(behaviour.acceleration_bps) >= self.config.max_opposing_acceleration_bps:
             return self._decision(tick, "NO_TRADE",
                 "Causal acceleration sharply opposes the established movement; reversal risk is elevated.",
                 0.0, short_momentum, long_momentum, short_persistence, long_persistence,
