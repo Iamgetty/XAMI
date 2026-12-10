@@ -189,3 +189,10 @@ def test_disconnect_signal_and_feed_health_are_exposed(tmp_path):
         "broker-a", "spot-gold", now=T0 + timedelta(seconds=1)
     )
     assert health.status is FeedHealthStatus.DISCONNECTED
+
+
+@pytest.mark.parametrize("max_feeds", [0, -1, True, 1.5])
+def test_stream_rejects_invalid_global_feed_capacity(tmp_path, max_feeds):
+    archive = RawEventStore(tmp_path / "invalid-capacity.sqlite")
+    with pytest.raises(ValueError, match="positive integer"):
+        ContinuousXAUUSDStream(archive=archive, max_feeds=max_feeds)
