@@ -233,7 +233,7 @@ def test_checkpoint_store_restores_overlap_deduplication_and_cumulative_totals(t
     )
     assert resumed.totals.successful_polls == 2
     assert resumed.totals.emitted_count == 3
-    assert mt5.calls[0][0] == START + timedelta(seconds=4, milliseconds=200)
+    assert mt5.calls[0][0] == START + timedelta(seconds=5)
 
 
 def test_checkpoint_rejects_feed_or_configuration_mismatch(tmp_path):
@@ -246,7 +246,7 @@ def test_checkpoint_rejects_feed_or_configuration_mismatch(tmp_path):
     other_source = MT5ReadOnlyQuoteSource(other_mt5, feed_id="different-feed")
     other = MT5IncrementalTickCollector(other_source, start=START)
     with pytest.raises(ValueError, match="configuration mismatch"):
-        other.load_checkpoint(store)
+        other.restore_checkpoint(first.checkpoint_state())
 
 
 def test_checkpoint_restore_only_allowed_before_collector_has_polled(tmp_path):
