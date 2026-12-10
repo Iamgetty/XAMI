@@ -40,7 +40,7 @@ Risk veto can block any action. Missing, stale, invalid or conflicting data fail
 - `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay and causal tick features.
 - `app/behavior/`: causal descriptors, breakout state machine and offline labels.
 - `app/evaluation/`: cost-aware event-driven evaluation, quote-count and elapsed-time/session-aligned partitions, with explicit future-label purging.
-- `app/strategies/`: transparent, causal XAUUSD short-duration and longer-horizon movement-following research baselines.
+- `app/strategies/`: transparent, causal XAUUSD short-duration and longer-horizon movement-following research baselines, plus fold-isolated evaluation against purged walk-forward plans.
 - `docs/research/`, `docs/experiments/`, `tests/`.
 
 ## 8. Milestone ledger
@@ -67,6 +67,9 @@ Branch `xami/label-purging-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/8
 
 ### M4 follow-up — Independent movement-following baselines
 Branch `xami/baseline-strategies-m4`; draft PR against PR #8. Adds separate short-duration momentum/persistence (8-quote lookback) and longer-horizon trend/persistence (60-quote lookback) reference strategies. Both use explicit, unoptimized thresholds, spread filter and target-position changes. Decisions are causal; fold calls may use pre-test history for warm-up while emitting only test-interval intents. Synthetic tests only; no licensed historical data, parameter fitting or profitability claims. Implementation commit `d6d5f941fa070f94b1c7493fcd154fd547bcb512` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48559253176 (63 tests passed).
+
+### M4 follow-up — Fold-isolated baseline evaluation
+Branch `xami/baseline-walkforward-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/10 against baseline PR #9. Adds fold-by-fold evaluation for both quote-count and elapsed-time purged plans. Each baseline may use pre-test history for causal warm-up but emits intents only inside that fold's test interval; the cost-aware evaluator receives only the test slice. A separate explicit holdout evaluator prevents automatic holdout reuse. Exact implementation head `b0eab07914b0d47a4efd6f736b7f424cd02995b2` passed CI run https://github.com/Iamgetty/XAMI/actions/runs/48559693267 (67 tests passed). Synthetic orchestration tests only; no empirical market-performance claim.
 
 ### M5 — Monitored live paper trading
 Only after M4 evidence: feed health, stale/outlier/disconnection handling, paper order lifecycle, monitoring, audit logs, alerts and kill switches. No real capital/live orders.
