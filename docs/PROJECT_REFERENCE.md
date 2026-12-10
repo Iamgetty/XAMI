@@ -105,3 +105,9 @@ XAMI is an XAUUSD-only movement-following market-intelligence research system. B
 
 ### M5 free-source rights review update
 Official Dukascopy website terms restrict downloads to personal, non-commercial use absent written agreement, prohibit automated scraping/data-mining without express written consent, and prohibit constructing a database from website information. Therefore the Dukascopy feed and third-party archives derived from it are **blocked for XAMI's automated research database unless written permission or a separate applicable licence is obtained**. The MIT licence on downloader/packaging code does not grant rights to the underlying data. CarlosSilva1/Hugging Face remains pending upstream broker authority verification; Crystal Ball's daily reference prices are not executable bid/ask quotes. No free dataset is currently approved for core empirical evaluation.
+
+
+### M5 follow-up — Provider-neutral quote contract
+Branch `xami/provider-neutral-quotes-m5`; draft PR pending, stacked on `xami/broker-data-sources-m5`. Adds `app/data/quote_contract.py` with an immutable normalized quote record and adapter protocol. The contract preserves provider/feed identity, exact XAUUSD instrument identity, source and receive timestamps separately, UTC-normalizes aware timestamps, validates decimal bid/ask prices, and requires explicit semantics for optional quote-size fields. It converts explicitly into the existing provider-scoped `Tick` contract. Adds synthetic contract tests and `docs/datasets/provider-neutral-quote-contract.md`.
+
+No provider adapters, network calls, credentials, raw-data downloads, persistence migration, broker connection or execution are included. Existing SQLite storage remains unchanged and does not persist the full normalized metadata. No real market data is present; tests validate schema mechanics only. CI must be checked against the final PR head before any test-pass claim.
