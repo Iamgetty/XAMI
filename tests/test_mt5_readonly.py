@@ -11,7 +11,7 @@ UTC = timezone.utc
 class FakeMT5:
     def __init__(self, *, symbol="XAUUSD", tick="default", selected=True):
         self.info = SimpleNamespace(name=symbol)
-        self.tick = SimpleNamespace(time_msc=1796900000123, bid=4200.10, ask=4200.20) if tick == "default" else tick
+        self.tick = SimpleNamespace(time_msc=1796904000123, bid=4200.10, ask=4200.20) if tick == "default" else tick
         self.selected = selected
         self.calls = []
 
