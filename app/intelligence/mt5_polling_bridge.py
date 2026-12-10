@@ -90,17 +90,38 @@ class MT5PollingIntelligenceBridge:
             if cursor.tzinfo is None or cursor.utcoffset() is None:
                 raise ValueError("bridge checkpoint cursor must be timezone-aware")
             cursor = cursor.astimezone(timezone.utc)
-        if self._last_processed_timestamp is not None:
+        if (
+            self._last_processed_timestamp is not None
+            or self.collector.last_poll_end is not None
+            or self.engine._ticks
+            or self.engine._source is not None
+        ):
             raise RuntimeError("bridge checkpoint can only be restored into a fresh bridge")
-        self.collector.restore_checkpoint(collector_state)
-        self.engine.restore_checkpoint(engine_state)
-        if cursor != self.engine._last_timestamp:
+
+        # Validate both halves before mutating either live object. A corrupt engine
+        # checkpoint must not leave the collector advanced without its matching window.
+        candidate_collector = MT5IncrementalTickCollector(
+            self.collector.source,
+            start=self.collector.start,
+            overlap=self.collector.overlap,
+            max_ticks=self.collector.max_ticks,
+            monotonic_ns=self.collector.monotonic_ns,
+        )
+        candidate_collector.restore_checkpoint(collector_state)
+        from app.intelligence.decision_engine import IntegratedDecisionEngine
+        candidate_engine = IntegratedDecisionEngine(self.engine.config)
+        candidate_engine.restore_checkpoint(engine_state)
+        if cursor != candidate_engine._last_timestamp:
             raise ValueError("bridge cursor does not match decision-engine checkpoint")
         if cursor is not None and (
-            self.collector.latest_source_timestamp is None
-            or cursor > self.collector.last_poll_end
+            candidate_collector.latest_source_timestamp is None
+            or candidate_collector.last_poll_end is None
+            or cursor > candidate_collector.last_poll_end
         ):
             raise ValueError("bridge cursor is outside the collector checkpoint range")
+
+        self.collector.restore_checkpoint(collector_state)
+        self.engine.restore_checkpoint(engine_state)
         self._last_processed_timestamp = cursor
         return True
 
