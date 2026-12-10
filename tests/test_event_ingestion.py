@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.data.bounded_quote_processor import BoundedQuoteProcessor, EventQueueFull
 from app.data.event_ingestion import RawFirstQuoteIngestor
 from app.data.one_second_aggregator import OneSecondAggregator
 from app.data.quote_contract import NormalizedQuote
@@ -31,7 +32,7 @@ class JsonQuoteNormalizer:
         )
 
 
-def build(tmp_path, normalizer=None):
+def build(tmp_path, normalizer=None, processor=None):
     archive = RawEventStore(tmp_path / "events.sqlite")
     aggregator = OneSecondAggregator()
     ingestor = RawFirstQuoteIngestor(
@@ -43,6 +44,7 @@ def build(tmp_path, normalizer=None):
         market_type="spot_otc",
         rights_status="research_approved",
         rights_evidence_ref="approved-contract-001",
+        processor=processor,
     )
     return archive, aggregator, ingestor
 
@@ -115,3 +117,33 @@ def test_receive_time_must_match_transport_boundary(tmp_path):
     with pytest.raises(ValueError, match="receive time differs"):
         ingestor.ingest(payload(later), received_at=RECEIVED)
     assert len(list(archive.iter_events("provider-a", "gold-stream"))) == 1
+
+
+
+def test_full_bounded_queue_keeps_raw_event_archived_for_replay(tmp_path):
+    archive = RawEventStore(tmp_path / "events.sqlite")
+    aggregator = OneSecondAggregator()
+    processor = BoundedQuoteProcessor(aggregator, capacity=1)
+    ingestor = RawFirstQuoteIngestor(
+        archive=archive,
+        normalizer=JsonQuoteNormalizer(),
+        aggregator=aggregator,
+        provider="provider-a",
+        feed_id="gold-stream",
+        market_type="spot_otc",
+        rights_status="research_approved",
+        rights_evidence_ref="approved-contract-001",
+        processor=processor,
+    )
+
+    ingestor.ingest(payload(), received_at=RECEIVED)
+    later = RECEIVED.replace(microsecond=123457)
+    with pytest.raises(EventQueueFull, match="remains in raw archive"):
+        ingestor.ingest(payload(later), received_at=later)
+
+    stored = list(archive.iter_events("provider-a", "gold-stream"))
+    assert len(stored) == 2
+    assert [event.payload for event in stored] == [payload(), payload(later)]
+    assert processor.stats().pending == 1
+    assert processor.stats().rejected_full == 1
+    assert processor.drain() == 1
