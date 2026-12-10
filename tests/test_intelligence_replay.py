@@ -51,7 +51,7 @@ def test_replay_csv_streams_and_reports_invalid_rows(tmp_path):
         price = 2000 + i * 0.2
         lines.append(f"{stamp},{price},{price + 0.1},historical-feed")
     lines.insert(3, "not-a-time,broken,row,historical-feed")
-    path.write_text("\\n".join(lines), encoding="utf-8")
+    path.write_text("\n".join(lines), encoding="utf-8")
 
     result = replay_csv(path)
     assert result.rows_seen == 66
