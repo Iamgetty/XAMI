@@ -119,3 +119,25 @@ def test_missing_event_verification_fails_closed(tmp_path):
     store = RawEventStore(tmp_path / "raw.db")
     with pytest.raises(KeyError, match="not found"):
         store.verify_event(999)
+
+
+
+def test_iter_events_streams_in_order_across_small_batches(tmp_path):
+    store = RawEventStore(tmp_path / "raw.db")
+    for index in range(5):
+        append(
+            store,
+            received_at=datetime(2026, 1, 1, tzinfo=UTC) + timedelta(milliseconds=index),
+            payload=f"event-{index}".encode(),
+        )
+    events = list(store.iter_events("provider-a", "feed-spot-1", batch_size=2))
+    assert [event.payload for event in events] == [
+        b"event-0", b"event-1", b"event-2", b"event-3", b"event-4"
+    ]
+
+
+@pytest.mark.parametrize("batch_size", [0, -1, True, 1.5])
+def test_iter_events_rejects_invalid_batch_size(tmp_path, batch_size):
+    store = RawEventStore(tmp_path / "raw.db")
+    with pytest.raises(ValueError, match="batch_size must be a positive integer"):
+        list(store.iter_events("provider-a", "feed-spot-1", batch_size=batch_size))
