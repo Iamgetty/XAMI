@@ -1,0 +1,82 @@
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+from app.data.mt5_polling import MT5IncrementalTickCollector
+from app.data.mt5_readonly import MT5ReadOnlyQuoteSource
+from app.intelligence.mt5_polling_bridge import MT5PollingIntelligenceBridge
+
+UTC = timezone.utc
+START = datetime(2026, 12, 10, 12, 0, 0, tzinfo=UTC)
+
+
+class ScriptedMT5:
+    COPY_TICKS_ALL = 0
+
+    def __init__(self, responses):
+        self.responses = list(responses)
+
+    def symbol_info(self, symbol):
+        return SimpleNamespace(name=symbol)
+
+    def symbol_select(self, symbol, enabled):
+        return True
+
+    def copy_ticks_range(self, symbol, start, end, flags):
+        return self.responses.pop(0)
+
+
+def make_bridge(responses, *, overlap=timedelta(seconds=5)):
+    mt5 = ScriptedMT5(responses)
+    source = MT5ReadOnlyQuoteSource(
+        mt5, clock=lambda: START + timedelta(seconds=50)
+    )
+    times = iter([0, 10, 20, 30])
+    collector = MT5IncrementalTickCollector(
+        source, start=START, overlap=overlap, monotonic_ns=times.__next__
+    )
+    return MT5PollingIntelligenceBridge(collector), collector
+
+
+def quote(ms, bid=4200.10, ask=4200.20):
+    return SimpleNamespace(time_msc=ms, bid=bid, ask=ask)
+
+
+def test_bridge_hands_new_quotes_to_paper_engine_and_exposes_collection_metrics():
+    bridge, collector = make_bridge([[
+        quote(1796904009100), quote(1796904009200), quote(1796904009300)
+    ]])
+    result = bridge.poll_once(end=START + timedelta(seconds=10))
+    assert len(result.decisions) == 3
+    assert all(decision.paper_only for decision in result.decisions)
+    assert result.collection.emitted_count == 3
+    assert result.late_or_non_increasing_count == 0
+    assert bridge.last_processed_timestamp == result.decisions[-1].observed_at
+    assert collector.totals.successful_polls == 1
+
+
+def test_bridge_skips_late_overlap_event_without_rewinding_engine():
+    bridge, _ = make_bridge([
+        [quote(1796904009100), quote(1796904009300)],
+        [quote(1796904009100), quote(1796904009200), quote(1796904009300),
+         quote(1796904009400)],
+    ])
+    first = bridge.poll_once(end=START + timedelta(seconds=10))
+    second = bridge.poll_once(end=START + timedelta(seconds=11))
+    assert len(first.decisions) == 2
+    assert len(second.decisions) == 1
+    assert second.decisions[0].observed_at == datetime(
+        2026, 12, 10, 12, 0, 9, 400000, tzinfo=UTC
+    )
+    assert second.late_or_non_increasing_count == 1
+    assert second.latest_skipped_timestamp == datetime(
+        2026, 12, 10, 12, 0, 9, 200000, tzinfo=UTC
+    )
+
+
+def test_bridge_does_not_claim_historical_query_time_is_event_receive_latency():
+    bridge, _ = make_bridge([[quote(1796904009100)]])
+    result = bridge.poll_once(end=START + timedelta(seconds=10))
+    assert result.decisions[0].observed_at == datetime(
+        2026, 12, 10, 12, 0, 9, 100000, tzinfo=UTC
+    )
+    assert not hasattr(result, "delivery_latency")
