@@ -84,7 +84,7 @@ def test_replay_csv_streams_and_reports_invalid_rows(tmp_path):
         price = 2000 + i * 0.2
         lines.append(f"{stamp},{price},{price + 0.1},test-provider:test-feed")
     lines.insert(3, "not-a-time,broken,row,test-provider:test-feed")
-    path.write_text("\\n".join(lines), encoding="utf-8")
+    path.write_text("\n".join(lines), encoding="utf-8")
     manifest_path = make_manifest(path)
 
     result = replay_csv(path, manifest_path=manifest_path)
@@ -98,7 +98,7 @@ def test_replay_csv_streams_and_reports_invalid_rows(tmp_path):
 def test_replay_csv_requires_approved_rights_and_verified_hash(tmp_path):
     path = tmp_path / "gold.csv"
     path.write_text(
-        "timestamp,bid,ask\\n2026-01-01T00:00:00Z,2000,2000.1\\n",
+        "timestamp,bid,ask\n2026-01-01T00:00:00Z,2000,2000.1\n",
         encoding="utf-8",
     )
     manifest_path = make_manifest(path, rights_status="pending_review")
@@ -106,6 +106,6 @@ def test_replay_csv_requires_approved_rights_and_verified_hash(tmp_path):
         replay_csv(path, manifest_path=manifest_path)
 
     manifest_path = make_manifest(path)
-    path.write_text(path.read_text(encoding="utf-8") + "# changed\\n", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8") + "# changed\n", encoding="utf-8")
     with pytest.raises(ValueError, match="SHA-256"):
         replay_csv(path, manifest_path=manifest_path)
