@@ -59,7 +59,10 @@ class MT5ReadOnlyQuoteSource:
         timestamp_ms = self._field(tick, "time_msc")
         if not isinstance(timestamp_ms, Integral) or isinstance(timestamp_ms, bool) or timestamp_ms <= 0:
             raise RuntimeError("MT5 tick is missing a valid millisecond source timestamp")
-        source_timestamp = datetime.fromtimestamp(int(timestamp_ms) / 1000, tz=timezone.utc)
+        timestamp_ms = int(timestamp_ms)
+        source_timestamp = datetime.fromtimestamp(timestamp_ms // 1000, tz=timezone.utc).replace(
+            microsecond=(timestamp_ms % 1000) * 1000
+        )
         return NormalizedQuote(
             provider="Exness-MT5",
             feed_id=self.feed_id,
