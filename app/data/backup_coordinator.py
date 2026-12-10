@@ -134,6 +134,7 @@ class BackupCoordinator:
             last_attempt = _parse(row["last_attempt_at"])
             if (
                 not expired_lease
+                and row["last_error"] is not None
                 and last_attempt
                 and instant < last_attempt + self.policy.retry_interval
             ):
