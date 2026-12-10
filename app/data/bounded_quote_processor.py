@@ -101,3 +101,7 @@ class BoundedQuoteProcessor:
         if timeout is not None and timeout < 0:
             raise ValueError("timeout must be non-negative or None")
         return self._pending_event.wait(timeout)
+
+    def wake(self) -> None:
+        """Wake a waiting consumer so it can observe a lifecycle signal."""
+        self._pending_event.set()
