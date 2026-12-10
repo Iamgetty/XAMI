@@ -1,8 +1,9 @@
 """Bounded, loss-visible handoff from quote ingestion to market intelligence.
 
-This is a synchronous pull-based queue. It applies backpressure rather than
-silently dropping events when the consumer falls behind. The raw archive must
-be the durable recovery source for messages rejected due to a full queue.
+Queue admission and downstream processing use separate locks: a slow aggregator
+must not block incoming submissions. A dedicated consumer lock preserves FIFO
+single-consumer semantics while the in-flight head remains visible as pending.
+The raw archive remains the durable recovery source for rejected submissions.
 """
 from __future__ import annotations
 
@@ -28,11 +29,12 @@ class QueueStats:
 
 
 class BoundedQuoteProcessor:
-    """Bounded FIFO handoff with explicit backpressure and deterministic draining.
+    """Bounded FIFO handoff with concurrent admission and serialized processing.
 
     The queue is global across feeds; the downstream aggregator preserves
-    provider/feed isolation. A single lock serializes submission and processing
-    so an event cannot be processed twice by concurrent consumers.
+    provider/feed isolation. The in-flight head remains in the queue until
+    downstream ingestion succeeds, so failures preserve it for retry. Queue
+    admission is never held hostage by a slow downstream aggregation call.
     """
 
     def __init__(self, aggregator: OneSecondAggregator, *, capacity: int = 10_000):
@@ -42,6 +44,7 @@ class BoundedQuoteProcessor:
         self.capacity = capacity
         self._pending: deque[NormalizedQuote] = deque()
         self._lock = Lock()
+        self._consumer_lock = Lock()
         self._pending_event = Event()
         self._accepted = 0
         self._processed = 0
@@ -60,18 +63,32 @@ class BoundedQuoteProcessor:
             self._pending_event.set()
 
     def process_one(self) -> bool:
-        """Process the oldest pending quote; return False when the queue is empty."""
-        with self._lock:
-            if not self._pending:
-                return False
-            quote = self._pending[0]
-            # Keep the head in place if the downstream processor raises.
+        """Process the oldest pending quote; return False when the queue is empty.
+
+        Only one consumer may execute downstream ingestion at a time. The queue
+        lock is released during aggregation, allowing producers to append. The
+        head remains pending until successful completion; an exception leaves
+        it in place and propagates to the caller.
+        """
+        with self._consumer_lock:
+            with self._lock:
+                if not self._pending:
+                    return False
+                quote = self._pending[0]
+
+            # Never hold the producer/queue lock while downstream code runs.
             self.aggregator.ingest(quote)
-            self._pending.popleft()
-            self._processed += 1
-            if not self._pending:
-                self._pending_event.clear()
-            return True
+
+            with self._lock:
+                # The consumer lock guarantees no other consumer can remove
+                # this head; producers can only append to the right.
+                if not self._pending or self._pending[0] is not quote:
+                    raise RuntimeError("queue head changed during serialized processing")
+                self._pending.popleft()
+                self._processed += 1
+                if not self._pending:
+                    self._pending_event.clear()
+                return True
 
     def drain(self, *, max_events: int | None = None) -> int:
         """Process up to max_events; None drains the current queue completely."""
