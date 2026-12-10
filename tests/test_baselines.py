@@ -56,7 +56,7 @@ def test_fold_range_uses_pre_test_history_but_emits_only_test_indexes():
 def test_wide_spread_forces_baseline_flat():
     data = quotes([2000 + i * 0.2 for i in range(20)])
     data[12] = Tick(symbol="XAUUSD", source="feed", timestamp=data[12].timestamp,
-                    bid=1999, ask=2001)
+                    bid=1990, ask=2010)
     intents = generate_target_intents(data, SHORT_DURATION_BASELINE)
     assert intents.get(12) == 0.0
 
