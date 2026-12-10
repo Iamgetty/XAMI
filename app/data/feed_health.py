@@ -147,6 +147,7 @@ class FeedHealthMonitor:
             state.last_issue = None
             if was_offline:
                 state.recovering = True
+                state.explicitly_disconnected = False
                 state.consecutive_recovery_events = 1
             elif state.recovering:
                 state.consecutive_recovery_events += 1
