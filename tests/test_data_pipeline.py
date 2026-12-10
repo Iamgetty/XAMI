@@ -2,10 +2,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app.data.csv_ingest import read_xauusd_csv
 from app.data.features import MultiHorizonFeatureEngine
 from app.data.quality import QualityConfig, TickQualityMonitor
 from app.data.replay import replay_ticks
 from app.data.sqlite_store import SQLiteTickStore
+from app.market_state import MarketStateEstimator
 from app.models import Tick
 
 
@@ -17,6 +19,31 @@ def tick(second, price=2000.0, source="feed-a", spread=0.1):
         bid=price - spread / 2,
         ask=price + spread / 2,
     )
+
+
+def test_csv_ingestion_requires_source_and_rejects_bad_rows(tmp_path):
+    csv_file = tmp_path / "quotes.csv"
+    csv_file.write_text(
+        "timestamp,bid,ask,symbol,source\n"
+        "2026-01-01T00:00:00Z,2000,2000.1,XAUUSD,feed-a\n"
+        "2026-01-01T00:00:01Z,2000.2,2000.1,XAUUSD,feed-a\n"
+        "2026-01-01T00:00:02Z,2000,2000.1,EURUSD,feed-a\n",
+        encoding="utf-8",
+    )
+    result = read_xauusd_csv(csv_file)
+    assert result.accepted_count == 1
+    assert len(result.rejected_rows) == 2
+
+
+def test_csv_ingestion_can_supply_source_outside_file(tmp_path):
+    csv_file = tmp_path / "quotes.csv"
+    csv_file.write_text(
+        "timestamp,bid,ask\n2026-01-01T00:00:00Z,2000,2000.1\n",
+        encoding="utf-8",
+    )
+    result = read_xauusd_csv(csv_file, default_source="broker-demo")
+    assert result.accepted_count == 1
+    assert result.ticks[0].source == "broker-demo"
 
 
 def test_sqlite_store_is_idempotent_and_source_scoped(tmp_path):
@@ -52,6 +79,13 @@ def test_feature_engine_rejects_mixed_sources():
     engine.update(tick(0))
     with pytest.raises(ValueError, match="one source"):
         engine.update(tick(1, source="feed-b"))
+
+
+def test_market_state_estimator_rejects_mixed_sources():
+    estimator = MarketStateEstimator()
+    estimator.update(tick(0))
+    with pytest.raises(ValueError, match="one provider"):
+        estimator.update(tick(1, source="feed-b"))
 
 
 def test_quality_monitor_flags_duplicates_gaps_and_jumps():
