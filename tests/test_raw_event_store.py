@@ -198,6 +198,7 @@ import os, sys
 from app.data.raw_event_store import RawEventStore
 store = RawEventStore(sys.argv[1])
 db = store._connect()
+db.execute("DROP TRIGGER raw_events_no_update")
 db.execute("BEGIN IMMEDIATE")
 db.execute("UPDATE raw_provider_events SET payload = ? WHERE event_id = ?",
            (b"partial-corruption", int(sys.argv[2])))
