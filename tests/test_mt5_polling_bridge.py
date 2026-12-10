@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from app.data.mt5_polling import MT5IncrementalTickCollector
 from app.data.mt5_readonly import MT5ReadOnlyQuoteSource
+from app.data.mt5_checkpoint import MT5CheckpointStore
 from app.intelligence.mt5_polling_bridge import MT5PollingIntelligenceBridge
 
 UTC = timezone.utc
@@ -80,3 +81,41 @@ def test_bridge_does_not_claim_historical_query_time_is_event_receive_latency():
         2026, 12, 10, 12, 0, 9, 100000, tzinfo=UTC
     )
     assert not hasattr(result, "delivery_latency")
+
+
+def test_bridge_checkpoint_restores_collector_and_engine_together(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "bridge.sqlite")
+    first_bridge, _ = make_bridge([[
+        quote(1796904009100), quote(1796904009200), quote(1796904009300)
+    ]])
+    first_bridge.poll_once(end=START + timedelta(seconds=10))
+    first_bridge.save_checkpoint(store)
+
+    resumed, collector = make_bridge([[
+        quote(1796904009100), quote(1796904009200), quote(1796904009300),
+        quote(1796904009400),
+    ]])
+    assert resumed.load_checkpoint(store) is True
+    assert resumed.last_processed_timestamp == datetime(
+        2026, 12, 10, 12, 0, 9, 300000, tzinfo=UTC
+    )
+    result = resumed.poll_once(end=START + timedelta(seconds=11))
+    assert len(result.decisions) == 1
+    assert result.decisions[0].observed_at == datetime(
+        2026, 12, 10, 12, 0, 9, 400000, tzinfo=UTC
+    )
+    assert collector.totals.successful_polls == 2
+
+
+def test_bridge_checkpoint_rejects_engine_and_bridge_cursor_mismatch(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "bridge.sqlite")
+    bridge, _ = make_bridge([[quote(1796904009100)]])
+    bridge.poll_once(end=START + timedelta(seconds=10))
+    bridge.save_checkpoint(store)
+    state = store.load(feed_id=bridge.collector.source.feed_id, symbol="XAUUSD")
+    state["last_processed_timestamp"] = (START + timedelta(seconds=8)).isoformat()
+    store.save(feed_id=bridge.collector.source.feed_id, symbol="XAUUSD", state=state)
+
+    fresh, _ = make_bridge([[]])
+    with pytest.raises(ValueError, match="does not match decision-engine"):
+        fresh.load_checkpoint(store)
