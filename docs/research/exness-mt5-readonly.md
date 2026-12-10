@@ -92,3 +92,10 @@ The normalized MT5 observation now retains the terminal-bridge fields time_msc, 
 The incremental collector's constant-size totals now also count failed polls and retain the latest failure type/message (bounded to 500 characters). Terminal synchronization/API exceptions, out-of-window records, invalid monotonic timing and full-batch/truncation safeguards count as failures; they do not advance the successful cursor, per-poll metrics or successful totals. This is diagnostic state only: it does not reconnect, retry automatically, or prove data completeness.
 
 Historical query completion timestamps remain unsuitable as original event receive timestamps. Do not feed them into source-to-receive latency calculations or claim live latency from this polling path.
+
+
+## Polling-to-intelligence bridge
+
+Added a paper-only bridge that passes newly emitted MT5 history observations to the integrated XAUUSD decision engine and returns the resulting decisions alongside collector metrics. Because the engine accepts strictly increasing source timestamps, late overlap arrivals and duplicate/non-increasing timestamps are explicitly counted and skipped. They are not replayed out of order, and no rewind/recompute behavior is implied. The bridge intentionally avoids the raw-wire archive and feed-health delivery-latency monitor: MT5 historical query completion time is not the event's original receive time, and the Python bridge exposes structured terminal records rather than original broker-wire bytes. It is not a live-stream completeness or latency guarantee.
+
+Code review found and fixed a cumulative-statistics bug: a successful poll previously reset prior failure counters when constructing a new totals object. Successful polls now preserve earlier failure telemetry; a regression test covers a failed poll followed by a successful one.
