@@ -148,43 +148,90 @@ class MT5IncrementalTickCollector:
         if actual != expected:
             raise ValueError("MT5 checkpoint feed or collector configuration mismatch")
 
-        def parse_time(value):
-            return datetime.fromisoformat(value) if value is not None else None
-
-        last_end = parse_time(state.get("last_poll_end"))
-        latest = parse_time(state.get("latest_source_timestamp"))
-        for value in (last_end, latest):
-            if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+        def parse_time(value, *, field):
+            if not isinstance(value, str):
+                raise ValueError(f"checkpoint {field} must be an ISO timestamp")
+            try:
+                parsed = datetime.fromisoformat(value)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"checkpoint {field} is invalid") from exc
+            if parsed.tzinfo is None or parsed.utcoffset() is None:
                 raise ValueError("checkpoint timestamps must be timezone-aware")
+            return parsed.astimezone(timezone.utc)
+
+        last_end_raw = state.get("last_poll_end")
+        latest_raw = state.get("latest_source_timestamp")
+        last_end = parse_time(last_end_raw, field="last_poll_end") if last_end_raw is not None else None
+        latest = parse_time(latest_raw, field="latest_source_timestamp") if latest_raw is not None else None
+        if (last_end is None) != (latest is None) and last_end is None:
+            raise ValueError("checkpoint latest timestamp requires a successful poll cursor")
+
+        raw_counts = state.get("emitted_counts")
+        if not isinstance(raw_counts, list):
+            raise ValueError("checkpoint fingerprints must be a list")
         counts = Counter()
-        for item in state.get("emitted_counts", []):
+        for item in raw_counts:
             if not isinstance(item, list) or len(item) != 4:
                 raise ValueError("invalid checkpoint fingerprint entry")
-            timestamp, bid, ask, count = item
+            timestamp, bid_raw, ask_raw, count = item
             if not isinstance(count, int) or isinstance(count, bool) or count < 1:
                 raise ValueError("invalid checkpoint fingerprint count")
-            counts[(parse_time(timestamp), Decimal(bid), Decimal(ask))] = count
+            fingerprint_time = parse_time(timestamp, field="fingerprint timestamp")
+            try:
+                bid, ask = Decimal(bid_raw), Decimal(ask_raw)
+            except Exception as exc:
+                raise ValueError("invalid checkpoint fingerprint prices") from exc
+            if not bid.is_finite() or not ask.is_finite() or bid <= 0 or ask <= 0 or ask < bid:
+                raise ValueError("checkpoint fingerprint prices must be finite positive bid/ask")
+            if fingerprint_time < self.start or (last_end is not None and fingerprint_time > last_end):
+                raise ValueError("checkpoint fingerprint timestamp is outside collected range")
+            fingerprint = (fingerprint_time, bid, ask)
+            if fingerprint in counts:
+                raise ValueError("duplicate checkpoint fingerprint entry")
+            counts[fingerprint] = count
+
         raw = state.get("totals")
         if not isinstance(raw, dict):
             raise ValueError("checkpoint totals are missing")
-        gap_us = raw.get("largest_observed_tick_gap_microseconds")
-        totals = MT5CollectionTotals(
-            successful_polls=raw["successful_polls"], fetched_count=raw["fetched_count"],
-            emitted_count=raw["emitted_count"], overlap_suppressed_count=raw["overlap_suppressed_count"],
-            total_query_duration_ns=raw["total_query_duration_ns"], max_query_duration_ns=raw["max_query_duration_ns"],
-            largest_observed_tick_gap=timedelta(microseconds=gap_us) if gap_us is not None else None,
-            failed_polls=raw["failed_polls"], last_failure_type=raw.get("last_failure_type"),
-            last_failure_message=raw.get("last_failure_message"),
-        )
+        try:
+            gap_us = raw.get("largest_observed_tick_gap_microseconds")
+            if gap_us is not None and (
+                not isinstance(gap_us, int) or isinstance(gap_us, bool) or gap_us < 0
+            ):
+                raise ValueError("invalid checkpoint tick-gap duration")
+            totals = MT5CollectionTotals(
+                successful_polls=raw["successful_polls"], fetched_count=raw["fetched_count"],
+                emitted_count=raw["emitted_count"], overlap_suppressed_count=raw["overlap_suppressed_count"],
+                total_query_duration_ns=raw["total_query_duration_ns"], max_query_duration_ns=raw["max_query_duration_ns"],
+                largest_observed_tick_gap=timedelta(microseconds=gap_us) if gap_us is not None else None,
+                failed_polls=raw["failed_polls"], last_failure_type=raw.get("last_failure_type"),
+                last_failure_message=raw.get("last_failure_message"),
+            )
+        except (KeyError, TypeError, OverflowError) as exc:
+            raise ValueError("checkpoint totals are incomplete or malformed") from exc
         counters = (totals.successful_polls, totals.fetched_count, totals.emitted_count,
                     totals.overlap_suppressed_count, totals.total_query_duration_ns,
                     totals.max_query_duration_ns, totals.failed_polls)
         if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in counters):
             raise ValueError("checkpoint totals contain invalid counters")
+        if totals.fetched_count != totals.emitted_count + totals.overlap_suppressed_count:
+            raise ValueError("checkpoint fetched/emitted counters are inconsistent")
+        if totals.max_query_duration_ns > totals.total_query_duration_ns:
+            raise ValueError("checkpoint maximum duration exceeds total duration")
+        if (totals.successful_polls == 0) != (last_end is None):
+            raise ValueError("checkpoint poll count and cursor are inconsistent")
+        if totals.failed_polls == 0 and (
+            totals.last_failure_type is not None or totals.last_failure_message is not None
+        ):
+            raise ValueError("checkpoint failure metadata has no failed poll")
+        if totals.failed_polls > 0 and not totals.last_failure_type:
+            raise ValueError("checkpoint failed-poll count requires failure metadata")
         if any(v is not None and v < self.start for v in (last_end, latest)):
             raise ValueError("checkpoint cursor precedes collector start")
-        self._last_poll_end = last_end.astimezone(timezone.utc) if last_end else None
-        self._latest_source_timestamp = latest.astimezone(timezone.utc) if latest else None
+        if latest is not None and (last_end is None or latest > last_end):
+            raise ValueError("checkpoint latest source timestamp exceeds poll cursor")
+        self._last_poll_end = last_end
+        self._latest_source_timestamp = latest
         self._emitted_counts = counts
         self._totals = totals
 
