@@ -67,7 +67,11 @@ def test_expired_lease_can_be_reclaimed_and_old_owner_cannot_complete(tmp_path):
 
 
 def test_failure_releases_lease_and_preserves_last_success(tmp_path):
-    item = coordinator(tmp_path / "state.db", retry_interval=timedelta(minutes=5))
+    item = coordinator(
+        tmp_path / "state.db",
+        interval=timedelta(hours=1),
+        retry_interval=timedelta(minutes=5),
+    )
     first = item.claim_if_due(T0)
     item.complete_success(first.token, T0, archive_sha256=DIGEST, event_count=4)
     due = T0 + timedelta(hours=1)
