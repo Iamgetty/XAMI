@@ -24,7 +24,7 @@ def test_time_windows_use_elapsed_duration_not_quote_counts():
 def test_session_boundaries_snap_splits_forward_to_session_opens():
     data=quotes(120)
     start=data[0].timestamp
-    boundaries=[start+timedelta(hours=24*d) for d in range(5)]
+    boundaries=[start+timedelta(hours=24*d) for d in range(6)]
     plan=build_time_walk_forward_plan(data,timedelta(hours=20),timedelta(hours=10),timedelta(hours=10),
                                       session_boundaries=boundaries)
     for fold in plan.folds:

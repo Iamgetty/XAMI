@@ -66,14 +66,14 @@ def build_time_walk_forward_plan(
     boundaries = tuple(_normalize_boundary(v) for v in session_boundaries)
     if any(b <= a for a, b in zip(boundaries, boundaries[1:])):
         raise ValueError("session_boundaries must be strictly increasing")
-    if boundaries and (boundaries[0] > timestamps[-1] or boundaries[-1] < timestamps[0]):
+    if boundaries and (boundaries[0] > timestamps[0] or boundaries[-1] < timestamps[-1]):
         raise ValueError("session_boundaries must cover the quote data period")
 
     def snap(target: datetime) -> tuple[datetime, int]:
         candidates = boundaries if boundaries else timestamps
         pos = bisect_left(candidates, target)
         if pos >= len(candidates):
-            return candidates[-1], len(ticks)
+            return target, len(ticks)
         boundary = candidates[pos]
         return boundary, bisect_left(timestamps, boundary)
 
