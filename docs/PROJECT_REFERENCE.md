@@ -37,7 +37,7 @@ Risk veto can block any action. Missing, stale, invalid or conflicting data fail
 
 ## 7. Architecture
 - `app/`: API, market contracts, state baseline, risk veto and paper decision log.
-- `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay and causal tick features.
+- `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay, causal tick features and explicit dataset provenance/rights/checksum gates.
 - `app/behavior/`: causal descriptors, breakout state machine and offline labels.
 - `app/evaluation/`: cost-aware event-driven evaluation, quote-count and elapsed-time/session-aligned partitions, explicit future-label purging, fold-level stability/uncertainty summaries, and fixed-intent execution-cost sensitivity analysis.
 - `app/strategies/`: transparent, causal XAUUSD short-duration and longer-horizon movement-following research baselines, plus fold-isolated evaluation and paired execution-cost sensitivity across purged walk-forward plans.
@@ -83,7 +83,10 @@ Branch `xami/stability-analysis-m4`; draft PR https://github.com/Iamgetty/XAMI/p
 ### M4 follow-up — Execution-cost sensitivity analysis
 Branch `xami/cost-sensitivity-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/12. Replays fixed XAUUSD target intents across explicit slippage, commission, financing and spread-threshold scenario grids. Reports P&L, drawdown, fill/rejection and residual-exposure outcomes without regenerating signals. Exact implementation/test head `291812c3cfa80014f1b58bd555d68ae15bfdb276` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48561880282 (82 tests passed). Synthetic mechanics tests only; cost assumptions are hypothetical until calibrated to documented provider/broker terms. No empirical market-performance conclusion.
 
-### M4 follow-up — Fold-level baseline cost sensitivity\nBranch `xami/fold-cost-sensitivity-m4`; draft PR pending. Adds fold-level execution-cost sensitivity for each baseline separately. Target intents are generated once per fold and reused across every cost scenario; only walk-forward test windows are evaluated, never the reserved holdout. Synthetic mechanics tests only; no licensed historical data or empirical profitability evidence.\n\n## 9. Open dependencies
+### M4 follow-up — Fold-level baseline cost sensitivity\nBranch `xami/fold-cost-sensitivity-m4`; draft PR pending. Adds fold-level execution-cost sensitivity for each baseline separately. Target intents are generated once per fold and reused across every cost scenario; only walk-forward test windows are evaluated, never the reserved holdout. Synthetic mechanics tests only; no licensed historical data or empirical profitability evidence.\n\n### M5 preparation — Historical dataset provenance gate
+Branch `xami/dataset-provenance-m5`; draft PR pending. Adds a structured XAUUSD dataset manifest with provider/feed identity, UTC coverage, bid/ask schema, license and rights status, attribution/redistribution flags, and SHA-256 verification. Pending-review datasets cannot be marked research-usable. Candidate discovery is documented in docs/datasets/acquisition-and-rights-review.md; no dataset has been approved, downloaded or empirically evaluated.
+
+## 9. Open dependencies
 Acquire licensed historical XAUUSD bid/ask data with source/coverage metadata and provider-specific session calendars, timezone and daylight-saving rules. Calibrate spread, slippage, commission, financing and latency assumptions to documented provider/broker terms. Validate both baselines and the cost-sensitivity/stability reports on real data across regimes and sessions. Define and validate risk/abstention limits. Freeze all research choices before the untouched holdout is evaluated. Tie every CI claim to the exact tested commit/tree.
 
 ## 10. Mandatory PR and continuity protocol
