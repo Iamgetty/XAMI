@@ -48,3 +48,7 @@ The row ceiling is a post-response safety check: MT5 has already materialized th
 Synthetic tests cover valid history, equal timestamps, empty results, invalid intervals/limits, over-limit results, terminal errors, ordering and read-only method boundaries.
 
 **Not yet solved:** this does not prove that the MT5 terminal supplies complete tick history for the account/symbol; nor does it reconstruct the original live receive timestamp, raw wire payload or provider sequence ID. Historical batch retrieval cannot be used as evidence of live event cadence. No historical records have been downloaded from the user's account.
+
+
+## Timestamp precision hardening
+The MT5 millisecond epoch is now converted using integer seconds plus integer millisecond remainder rather than floating-point division. This avoids introducing avoidable binary-float rounding into the UTC timestamp conversion. It preserves the precision MT5 actually supplies; it does not imply sub-millisecond source precision or event cadence.
