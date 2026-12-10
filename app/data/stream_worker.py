@@ -8,7 +8,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from threading import Lock, Thread
-from time import monotonic
 
 from app.data.bounded_quote_processor import BoundedQuoteProcessor
 
@@ -57,6 +56,7 @@ class SupervisedQuoteWorker:
         self.thread_name = thread_name
         self._lock = Lock()
         self._stop_requested = False
+        self._drain_on_stop = True
         self._thread: Thread | None = None
         self._state = WorkerState.CREATED
         self._processed_events = 0
@@ -97,8 +97,8 @@ class SupervisedQuoteWorker:
             self._stop_requested = True
             self._drain_on_stop = drain
             self._state = WorkerState.STOPPING
-        # Wake an idle worker so it can observe the stop request.
-        self.processor.wait_for_pending(timeout=0)
+        # Wake an idle worker so it can observe the stop request promptly.
+        self.processor.wake()
         thread.join(timeout)
         return not thread.is_alive()
 
@@ -118,7 +118,7 @@ class SupervisedQuoteWorker:
             while True:
                 with self._lock:
                     stopping = self._stop_requested
-                    drain_on_stop = getattr(self, "_drain_on_stop", True)
+                    drain_on_stop = self._drain_on_stop
                 if stopping:
                     if not drain_on_stop:
                         break
