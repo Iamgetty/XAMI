@@ -90,7 +90,7 @@ def build_time_walk_forward_plan(
     folds=[]
     while raw_cutoff>1 and raw_cutoff<development_end:
         # First quote at/after this threshold is excluded from training.
-        train_end=bisect_left(timestamps,raw_cutoff_at-purge_duration)
+        train_end=min(bisect_left(timestamps,raw_cutoff_at-purge_duration),raw_cutoff)
         test_start_at,test_start=snap(raw_cutoff_at+embargo_duration)
         test_end_at,test_end=snap(test_start_at+test_duration)
         if test_start>=development_end or test_end>development_end:
@@ -104,7 +104,7 @@ def build_time_walk_forward_plan(
             purge_start=train_end,purge_end=raw_cutoff,embargo_start=raw_cutoff,
             test_start=test_start,test_end=test_end,
             train_start_at=timestamps[0],
-            train_end_at=timestamps[train_end] if train_end<len(ticks) else raw_cutoff_at,
+            train_end_at=timestamps[train_end] if train_end<raw_cutoff else raw_cutoff_at,
             purge_end_at=raw_cutoff_at,test_start_at=test_start_at,test_end_at=test_end_at,
         ))
         next_at,next_cutoff=snap(raw_cutoff_at+step_duration)
