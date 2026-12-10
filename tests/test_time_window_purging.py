@@ -30,3 +30,17 @@ def test_time_purge_rejects_too_short_training_window():
     with pytest.raises(ValueError,match="fewer than two"):
         build_time_walk_forward_plan(data,timedelta(hours=3),timedelta(hours=2),timedelta(hours=2),
                                      purge_duration=timedelta(hours=3))
+
+def test_session_boundary_between_quotes_does_not_extend_training_past_cutoff():
+    data=quotes(60,spacing=timedelta(hours=3))
+    start=data[0].timestamp
+    boundaries=[start+timedelta(hours=10*i) for i in range(18)]
+    plan=build_time_walk_forward_plan(
+        data,timedelta(hours=8),timedelta(hours=4),timedelta(hours=4),
+        session_boundaries=boundaries,
+    )
+    w=plan.folds[0]
+    assert w.purge_end_at==start+timedelta(hours=10)
+    assert w.train_end_at==w.purge_end_at
+    assert w.train_end==w.purge_end
+    assert data[w.train_end-1].timestamp < w.purge_end_at
