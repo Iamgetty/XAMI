@@ -1,10 +1,15 @@
+import json
 import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 
 from app.data.archive_backup import backup_archive, restore_archive, verify_archive
+from app.data.archive_replay import replay_feed
+from app.data.one_second_aggregator import OneSecondAggregator
+from app.data.quote_contract import NormalizedQuote
 from app.data.raw_event_store import RawEventStore
 
 UTC = timezone.utc
@@ -168,3 +173,72 @@ def test_backup_rejects_corrupted_source_and_leaves_no_partial_destination(tmp_p
     with pytest.raises(ValueError, match="checksum mismatch"):
         backup_archive(store, destination)
     assert not destination.exists()
+
+
+class JsonNormalizer:
+    def normalize(self, payload):
+        return NormalizedQuote(
+            provider="provider-a",
+            feed_id="feed-spot-1",
+            instrument=payload["instrument"],
+            source_timestamp=datetime.fromisoformat(payload["source_timestamp"]),
+            received_at=datetime.fromisoformat(payload["received_at"]),
+            bid=Decimal(payload["bid"]),
+            ask=Decimal(payload["ask"]),
+            sequence_id=payload.get("sequence_id"),
+        )
+
+
+def test_restored_archive_replays_into_fresh_market_state(tmp_path):
+    store = RawEventStore(tmp_path / "source.db")
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    for index in range(3):
+        stamp = start + timedelta(milliseconds=index * 250)
+        payload = json.dumps({
+            "instrument": "XAUUSD",
+            "source_timestamp": stamp.isoformat(),
+            "received_at": stamp.isoformat(),
+            "bid": f"{2000 + index * 0.1:.2f}",
+            "ask": f"{2000.2 + index * 0.1:.2f}",
+            "sequence_id": str(index),
+        }, separators=(",", ":")).encode()
+        store.append(
+            provider="provider-a",
+            feed_id="feed-spot-1",
+            instrument="XAUUSD",
+            market_type="spot_otc",
+            received_at=stamp,
+            source_timestamp=stamp,
+            content_type="application/json",
+            payload=payload,
+            rights_status="research_approved",
+            rights_evidence_ref="restore-replay-rights",
+        )
+
+    backup = tmp_path / "backup.db"
+    backup_archive(store, backup)
+    restored_path = tmp_path / "restored.db"
+    restore_archive(backup, restored_path)
+
+    restored = RawEventStore(restored_path)
+    aggregator = OneSecondAggregator()
+    replay = replay_feed(
+        restored,
+        provider="provider-a",
+        feed_id="feed-spot-1",
+        normalizer=JsonNormalizer(),
+        aggregator=aggregator,
+        batch_size=1,
+    )
+
+    assert replay.archived_events == 3
+    assert replay.restored_quotes == 3
+    assert replay.rejected_events == 0
+    snapshot = aggregator.snapshot(
+        "provider-a",
+        "feed-spot-1",
+        start,
+        created_at=start + timedelta(seconds=1),
+    )
+    assert snapshot.event_count == 3
+    assert snapshot.last_bid == Decimal("2000.20")
