@@ -104,3 +104,78 @@ def test_drain_limit_must_be_non_negative_integer_or_none(limit):
 def test_empty_drain_is_zero():
     processor = BoundedQuoteProcessor(OneSecondAggregator(), capacity=2)
     assert processor.drain() == 0
+
+
+def test_submit_remains_available_while_downstream_aggregation_is_blocked():
+    from threading import Event, Thread
+
+    entered = Event()
+    release = Event()
+    observed = []
+
+    class BlockingAggregator:
+        def ingest(self, item):
+            observed.append(item)
+            if len(observed) == 1:
+                entered.set()
+                assert release.wait(2)
+
+    processor = BoundedQuoteProcessor(BlockingAggregator(), capacity=2)
+    first, second = quote(1), quote(2)
+    processor.submit(first)
+
+    consumer = Thread(target=processor.process_one)
+    consumer.start()
+    assert entered.wait(2)
+
+    # The first event remains pending while processing, so capacity is still
+    # accounted for. A producer can nevertheless append behind it immediately.
+    producer = Thread(target=lambda: processor.submit(second))
+    producer.start()
+    producer.join(1)
+    assert not producer.is_alive()
+    assert processor.stats().pending == 2
+    assert processor.stats().accepted == 2
+
+    release.set()
+    consumer.join(2)
+    assert not consumer.is_alive()
+    assert processor.drain() == 1
+    assert observed == [first, second]
+    stats = processor.stats()
+    assert stats.pending == 0
+    assert stats.processed == 2
+
+
+def test_concurrent_consumers_never_process_the_same_fifo_head_twice():
+    from threading import Barrier, Lock, Thread
+
+    observed = []
+    observed_lock = Lock()
+    barrier = Barrier(3)
+
+    class RecordingAggregator:
+        def ingest(self, item):
+            with observed_lock:
+                observed.append(item)
+
+    processor = BoundedQuoteProcessor(RecordingAggregator(), capacity=4)
+    items = [quote(i) for i in range(4)]
+    for item in items:
+        processor.submit(item)
+
+    def consume():
+        barrier.wait()
+        processor.drain(max_events=2)
+
+    threads = [Thread(target=consume), Thread(target=consume)]
+    for thread in threads:
+        thread.start()
+    barrier.wait()
+    for thread in threads:
+        thread.join(2)
+        assert not thread.is_alive()
+
+    assert observed == items
+    assert processor.stats().processed == 4
+    assert processor.stats().pending == 0
