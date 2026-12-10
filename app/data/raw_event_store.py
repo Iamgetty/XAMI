@@ -173,6 +173,57 @@ class RawEventStore:
         finally:
             db.close()
 
+
+    def iter_events_after(
+        self,
+        provider: str,
+        feed_id: str,
+        *,
+        received_at: datetime | None = None,
+        event_id: int = 0,
+        batch_size: int = 1_000,
+    ) -> Iterator[RawEvent]:
+        """Resume bounded replay after a composite (received_at, event_id) cursor."""
+        if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
+            raise ValueError("batch_size must be a positive integer")
+        if not isinstance(event_id, int) or isinstance(event_id, bool) or event_id < 0:
+            raise ValueError("event_id must be a non-negative integer")
+        if received_at is None:
+            if event_id != 0:
+                raise ValueError("received_at is required when event_id is non-zero")
+            cursor_time = None
+        else:
+            cursor_time = _utc_iso(received_at, "received_at")
+
+        db = self._connect()
+        try:
+            if cursor_time is None:
+                cursor = db.execute("""
+                    SELECT * FROM raw_provider_events
+                    WHERE provider = ? AND feed_id = ?
+                    ORDER BY received_at ASC, event_id ASC
+                """, (provider, feed_id))
+            else:
+                cursor = db.execute("""
+                    SELECT * FROM raw_provider_events
+                    WHERE provider = ? AND feed_id = ?
+                      AND (received_at > ? OR (received_at = ? AND event_id > ?))
+                    ORDER BY received_at ASC, event_id ASC
+                """, (provider, feed_id, cursor_time, cursor_time, event_id))
+            while rows := cursor.fetchmany(batch_size):
+                for row in rows:
+                    yield RawEvent(
+                        event_id=row["event_id"], provider=row["provider"], feed_id=row["feed_id"],
+                        instrument=row["instrument"], market_type=row["market_type"],
+                        source_timestamp=datetime.fromisoformat(row["source_timestamp"]) if row["source_timestamp"] else None,
+                        received_at=datetime.fromisoformat(row["received_at"]),
+                        content_type=row["content_type"], payload=bytes(row["payload"]),
+                        sha256=row["payload_sha256"], source_event_id=row["source_event_id"],
+                        rights_status=row["rights_status"], rights_evidence_ref=row["rights_evidence_ref"],
+                    )
+        finally:
+            db.close()
+
     def verify_event(self, event_id: int) -> bool:
         """Verify stored bytes against the recorded SHA-256; missing IDs fail closed."""
         with self._connect() as db:
