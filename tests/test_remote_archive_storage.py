@@ -61,6 +61,7 @@ class FakeS3:
 
     def get_object(self, **kwargs):
         item = self.objects[(kwargs["Bucket"], kwargs["Key"])]
+        assert kwargs.get("VersionId") == item["VersionId"]
         return {"Body": FakeBody(item["payload"])}
 
     def head_object(self, **kwargs):
