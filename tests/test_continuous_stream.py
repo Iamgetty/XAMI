@@ -427,7 +427,7 @@ os._exit(25)
         rights_evidence_ref="approved-data-contract",
     )
     reports = restarted.recover(batch_size=1)
-    assert reports[("broker-a", "spot-gold")].replayed_events == 1
+    assert reports[("broker-a", "spot-gold")].restored_quotes == 1
     snapshot = restarted.snapshot(
         "broker-a", "spot-gold", T0.replace(microsecond=0),
         created_at=T0.replace(microsecond=0) + timedelta(seconds=1),
