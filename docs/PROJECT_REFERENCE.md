@@ -318,3 +318,7 @@ The integrated XAUUSD decision snapshot now includes past-only acceleration, rol
 
 
 **Causal acceleration/reversal-risk validation:** Exact implementation/test head `74ab079b7ef29a900c872f47d3c5fae5c741682b` passed XAMI CI run #377: **342 passed, 1 existing Starlette/httpx deprecation warning**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48671716249. This validates synthetic mechanics only; acceleration thresholds remain cadence-dependent research defaults and do not establish reversal prediction or profitability.
+
+
+### Causal breakout-state integration
+The integrated XAUUSD decision engine now reuses the existing `CausalBehaviourEngine` for past-only acceleration, volatility, structure and breakout state. The decision snapshot exposes breakout status/level. Directional decisions abstain while a breakout is pending confirmation, after a rejected breakout, and when an accepted breakout conflicts with the candidate direction. Behaviour parameters are part of the engine configuration and checkpoint identity. This is a conservative rule-based filter, not proof of predictive value; it can reduce signal frequency and requires evaluation on licensed real XAUUSD bid/ask data.

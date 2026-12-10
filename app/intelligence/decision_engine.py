@@ -9,10 +9,10 @@ from collections import deque
 from datetime import datetime, timezone
 from dataclasses import asdict, dataclass
 from math import isfinite
-from statistics import fmean, pstdev
 from typing import Literal
 
 from app.models import Tick
+from app.behavior.causal import CausalBehaviourEngine, BehaviourSnapshot
 
 
 Action = Literal["BUY", "SELL", "NO_TRADE"]
@@ -29,10 +29,22 @@ class DecisionConfig:
     max_spread_bps: float = 20.0
     max_opposing_last_move_bps: float = 1.5
     max_opposing_acceleration_bps: float = 2.0
+    behaviour_window: int = 20
+    behaviour_min_observations: int = 8
+    breakout_acceptance_ticks: int = 3
+    breakout_buffer_bps: float = 1.0
 
     def __post_init__(self) -> None:
         if self.short_lookback < 2 or self.long_lookback <= self.short_lookback:
             raise ValueError("long_lookback must exceed short_lookback >= 2")
+        if self.behaviour_window < 3 or self.behaviour_min_observations < 3:
+            raise ValueError("behaviour window and minimum observations must be at least three")
+        if self.behaviour_min_observations > self.behaviour_window:
+            raise ValueError("behaviour minimum observations cannot exceed its window")
+        if self.breakout_acceptance_ticks < 1:
+            raise ValueError("breakout_acceptance_ticks must be positive")
+        if not isfinite(self.breakout_buffer_bps) or self.breakout_buffer_bps < 0:
+            raise ValueError("breakout_buffer_bps must be finite and non-negative")
         for name in ("short_min_momentum_bps", "long_min_momentum_bps",
                      "max_spread_bps", "max_opposing_last_move_bps",
                      "max_opposing_acceleration_bps"):
@@ -61,6 +73,8 @@ class DecisionSnapshot:
     range_expansion: float
     structure: str
     reversal_risk: str
+    breakout: str
+    breakout_level: float | None
     spread_bps: float
     regime: str
     ready: bool
@@ -79,6 +93,13 @@ class IntegratedDecisionEngine:
         self._ticks: deque[Tick] = deque(maxlen=self.config.long_lookback + 1)
         self._source: str | None = None
         self._last_timestamp = None
+        self._last_behaviour: BehaviourSnapshot | None = None
+        self._behaviour = CausalBehaviourEngine(
+            window=self.config.behaviour_window,
+            min_observations=self.config.behaviour_min_observations,
+            acceptance_ticks=self.config.breakout_acceptance_ticks,
+            breakout_buffer_bps=self.config.breakout_buffer_bps,
+        )
 
     def checkpoint_state(self) -> dict:
         """Export the causal rolling window needed to resume paper decisions."""
@@ -88,6 +109,7 @@ class IntegratedDecisionEngine:
             "source": self._source,
             "last_timestamp": self._last_timestamp.isoformat() if self._last_timestamp else None,
             "ticks": [tick.model_dump(mode="json") for tick in self._ticks],
+            "behaviour_ticks": [tick.model_dump(mode="json") for tick in self._behaviour._ticks],
         }
 
     def restore_checkpoint(self, state: dict) -> None:
@@ -128,7 +150,22 @@ class IntegratedDecisionEngine:
             if source is not None or state.get("last_timestamp") is not None:
                 raise ValueError("empty decision-engine checkpoint has a non-empty cursor")
             last_timestamp = None
+        behaviour_raw = state.get("behaviour_ticks", raw_ticks)
+        if not isinstance(behaviour_raw, list) or len(behaviour_raw) > self.config.behaviour_window + 1:
+            raise ValueError("decision-engine checkpoint behaviour window is invalid")
+        try:
+            behaviour_ticks = [Tick.model_validate(item) for item in behaviour_raw]
+        except Exception as exc:
+            raise ValueError("decision-engine checkpoint contains invalid behaviour ticks") from exc
+        if any(item.source != source for item in behaviour_ticks):
+            raise ValueError("decision-engine checkpoint behaviour feed mismatch")
+        if any(right.timestamp <= left.timestamp for left, right in zip(behaviour_ticks, behaviour_ticks[1:])):
+            raise ValueError("decision-engine checkpoint behaviour ticks are not chronological")
+        if ticks and (not behaviour_ticks or behaviour_ticks[-1].timestamp != ticks[-1].timestamp):
+            raise ValueError("decision-engine checkpoint behaviour cursor mismatch")
         self._ticks.extend(ticks)
+        for item in behaviour_ticks:
+            self._behaviour.update(item)
         self._source = source
         self._last_timestamp = last_timestamp.astimezone(timezone.utc) if last_timestamp else None
 
@@ -157,6 +194,8 @@ class IntegratedDecisionEngine:
             raise ValueError("quotes must be strictly chronological")
         self._last_timestamp = tick.timestamp
         self._ticks.append(tick)
+        behaviour = self._behaviour.update(tick)
+        self._last_behaviour = behaviour
 
         spread_bps = tick.spread / tick.mid * 10_000
         short_ready = len(self._ticks) >= self.config.short_lookback + 1
@@ -209,12 +248,32 @@ class IntegratedDecisionEngine:
                 short_momentum, long_momentum, short_persistence, long_persistence,
                 spread_bps, "UNCONFIRMED_TREND", True)
 
-        behaviour = self._behaviour_metrics()
-        if behaviour["reversal_risk"] == "ELEVATED":
+        if behaviour.reversal_risk == "ELEVATED" and behaviour.momentum_bps * behaviour.acceleration_bps < 0 and abs(behaviour.acceleration_bps) >= self.config.max_opposing_acceleration_bps:
             return self._decision(tick, "NO_TRADE",
                 "Causal acceleration sharply opposes the established movement; reversal risk is elevated.",
                 0.0, short_momentum, long_momentum, short_persistence, long_persistence,
                 spread_bps, "POSSIBLE_REVERSAL", True)
+
+        if behaviour.breakout.startswith("CANDIDATE_"):
+            return self._decision(tick, "NO_TRADE",
+                "Breakout is only a candidate; waiting for subsequent quote confirmation.",
+                0.0, short_momentum, long_momentum, short_persistence, long_persistence,
+                spread_bps, "BREAKOUT_PENDING", True, behaviour)
+        if behaviour.breakout.startswith("REJECTED_"):
+            return self._decision(tick, "NO_TRADE",
+                "A prior breakout attempt was rejected; waiting for a fresh confirmed structure.",
+                0.0, short_momentum, long_momentum, short_persistence, long_persistence,
+                spread_bps, "FALSE_BREAKOUT", True, behaviour)
+        if behaviour.breakout == "ACCEPTED_UP" and short_direction < 0:
+            return self._decision(tick, "NO_TRADE",
+                "Confirmed upside breakout conflicts with the short-horizon candidate.",
+                0.0, short_momentum, long_momentum, short_persistence, long_persistence,
+                spread_bps, "BREAKOUT_CONFLICT", True, behaviour)
+        if behaviour.breakout == "ACCEPTED_DOWN" and short_direction > 0:
+            return self._decision(tick, "NO_TRADE",
+                "Confirmed downside breakout conflicts with the short-horizon candidate.",
+                0.0, short_momentum, long_momentum, short_persistence, long_persistence,
+                spread_bps, "BREAKOUT_CONFLICT", True, behaviour)
 
         # Last quote-to-quote move is a separate one-observation veto.
         recent = list(self._ticks)
@@ -234,44 +293,24 @@ class IntegratedDecisionEngine:
         return self._decision(tick, action,
             "Short-term movement and long-term trend agree; spread and persistence gates passed.",
             strength, short_momentum, long_momentum, short_persistence, long_persistence,
-            spread_bps, "TRENDING_UP" if short_direction > 0 else "TRENDING_DOWN", True)
+            spread_bps, "TRENDING_UP" if short_direction > 0 else "TRENDING_DOWN", True, behaviour)
 
-    def _behaviour_metrics(self) -> dict[str, float | str]:
-        """Compute past-only movement, acceleration and volatility descriptors."""
-        mids = [tick.mid for tick in self._ticks]
-        returns = [
-            (mids[index] - mids[index - 1]) / mids[index - 1] * 10_000
-            for index in range(1, len(mids))
-        ]
-        acceleration = returns[-1] - returns[-2] if len(returns) >= 2 else 0.0
-        volatility = pstdev(returns) if len(returns) >= 2 else 0.0
-        mean_prior_move = fmean(abs(value) for value in returns[:-1]) if len(returns) > 1 else 0.0
-        expansion = abs(returns[-1]) / mean_prior_move if mean_prior_move > 0 and returns else 0.0
-        momentum = ((mids[-1] - mids[0]) / mids[0] * 10_000) if len(mids) > 1 else 0.0
-        structure = ("HIGHER" if mids[-1] > mids[0] else
-                     "LOWER" if mids[-1] < mids[0] else "RANGE") if mids else "UNKNOWN"
-        reversal = ("ELEVATED" if momentum * acceleration < 0
-                    and abs(acceleration) >= self.config.max_opposing_acceleration_bps
-                    else "UNCONFIRMED")
-        return {
-            "acceleration_bps": acceleration,
-            "volatility_bps": volatility,
-            "range_expansion": expansion,
-            "structure": structure,
-            "reversal_risk": reversal,
-        }
-
-    def _decision(self, tick, action, reason, score, sm, lm, sp, lp, spread, regime, ready):
-        behaviour = self._behaviour_metrics()
+    def _decision(self, tick, action, reason, score, sm, lm, sp, lp, spread, regime, ready,
+                  behaviour: BehaviourSnapshot | None = None):
+        behaviour = behaviour or self._last_behaviour
+        if behaviour is None:
+            raise RuntimeError("behaviour snapshot is unavailable before the first quote")
         return DecisionSnapshot(
             observed_at=tick.timestamp, source=tick.source, action=action,
             reason=reason, score=round(max(0.0, min(1.0, score)), 4),
             short_momentum_bps=sm, long_momentum_bps=lm,
             short_persistence=sp, long_persistence=lp,
-            acceleration_bps=behaviour["acceleration_bps"],
-            volatility_bps=behaviour["volatility_bps"],
-            range_expansion=behaviour["range_expansion"],
-            structure=behaviour["structure"],
-            reversal_risk=behaviour["reversal_risk"],
+            acceleration_bps=behaviour.acceleration_bps,
+            volatility_bps=behaviour.volatility_bps,
+            range_expansion=behaviour.range_expansion,
+            structure=behaviour.structure,
+            reversal_risk=behaviour.reversal_risk,
+            breakout=behaviour.breakout,
+            breakout_level=behaviour.breakout_level,
             spread_bps=spread, regime=regime, ready=ready,
         )

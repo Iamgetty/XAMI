@@ -11,7 +11,7 @@ def make_tick(i, price, *, spread=0.1, source="feed-a"):
                 + timedelta(seconds=i), bid=price, ask=price + spread, source=source)
 
 
-def rising(count=62, step=0.2):
+def rising(count=64, step=0.2):
     return [make_tick(i, 2000 + i * step) for i in range(count)]
 
 
@@ -73,6 +73,39 @@ def test_acceleration_reversal_vetoes_otherwise_aligned_trend():
     assert result.acceleration_bps < -2.0
     assert result.reversal_risk == "ELEVATED"
     assert result.structure == "HIGHER"
+
+
+def test_breakout_candidate_waits_for_acceptance_before_directional_signal():
+    config = DecisionConfig(
+        short_lookback=3, long_lookback=8,
+        short_min_momentum_bps=0.5, long_min_momentum_bps=1.0,
+        short_min_persistence=0.5, long_min_persistence=0.5,
+        behaviour_window=5, behaviour_min_observations=3,
+        breakout_acceptance_ticks=2, breakout_buffer_bps=0.0,
+    )
+    engine = IntegratedDecisionEngine(config)
+    prices = [2000 + i for i in range(9)]
+    results = [engine.update(make_tick(i, price)) for i, price in enumerate(prices)]
+    assert results[-1].action == "NO_TRADE"
+    assert results[-1].regime == "BREAKOUT_PENDING"
+    assert results[-1].breakout == "CANDIDATE_UP"
+
+
+def test_rejected_breakout_is_exposed_and_blocks_directional_signal():
+    config = DecisionConfig(
+        short_lookback=3, long_lookback=8,
+        short_min_momentum_bps=0.5, long_min_momentum_bps=1.0,
+        short_min_persistence=0.5, long_min_persistence=0.5,
+        behaviour_window=5, behaviour_min_observations=3,
+        breakout_acceptance_ticks=2, breakout_buffer_bps=0.0,
+        max_opposing_acceleration_bps=100.0,
+    )
+    engine = IntegratedDecisionEngine(config)
+    prices = [2000, 2001, 2002, 2003, 2004, 2003, 2004, 2005, 2006]
+    results = [engine.update(make_tick(i, price)) for i, price in enumerate(prices)]
+    assert any(result.breakout == "REJECTED_UP" for result in results)
+    assert results[-1].action == "NO_TRADE"
+    assert results[-1].regime == "FALSE_BREAKOUT"
 
 
 def test_config_rejects_invalid_lookbacks():
