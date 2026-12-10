@@ -108,6 +108,13 @@ def test_verification_rejects_payload_checksum_corruption(tmp_path):
             "UPDATE raw_provider_events SET payload=? WHERE event_id=?",
             (b"corrupted", event_id),
         )
+        db.execute("""
+            CREATE TRIGGER raw_events_no_update
+            BEFORE UPDATE ON raw_provider_events
+            BEGIN
+                SELECT RAISE(ABORT, 'raw_provider_events is append-only');
+            END
+        """)
     with pytest.raises(ValueError, match="checksum mismatch"):
         verify_archive(path)
 
@@ -149,6 +156,13 @@ def test_backup_rejects_corrupted_source_and_leaves_no_partial_destination(tmp_p
             "UPDATE raw_provider_events SET payload=? WHERE event_id=?",
             (b"corrupted", event_id),
         )
+        db.execute("""
+            CREATE TRIGGER raw_events_no_update
+            BEFORE UPDATE ON raw_provider_events
+            BEGIN
+                SELECT RAISE(ABORT, 'raw_provider_events is append-only');
+            END
+        """)
     destination = tmp_path / "must-not-remain.db"
     # Backup itself may copy bytes; post-copy verification must fail closed.
     with pytest.raises(ValueError, match="checksum mismatch"):
