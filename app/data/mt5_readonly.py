@@ -2,13 +2,18 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Callable
+from numbers import Integral
+from typing import Any, Callable, Iterable
 
 from app.data.quote_contract import NormalizedQuote
 
 
 class MT5ReadOnlyQuoteSource:
-    """Read one latest XAUUSD quote; never submits, modifies or cancels orders."""
+    """Read XAUUSD quotes from an already-running MT5 terminal.
+
+    This adapter never submits, modifies or cancels orders. Historical retrieval
+    is bounded by a caller-supplied UTC interval and a maximum returned-row count.
+    """
 
     def __init__(
         self,
@@ -27,7 +32,7 @@ class MT5ReadOnlyQuoteSource:
         self.feed_id = feed_id
         self.clock = clock or (lambda: datetime.now(timezone.utc))
 
-    def read_latest(self) -> NormalizedQuote:
+    def _ensure_symbol(self) -> None:
         info = self.mt5.symbol_info(self.symbol)
         if info is None:
             raise RuntimeError(f"MT5 does not expose symbol metadata for {self.symbol}")
@@ -36,22 +41,90 @@ class MT5ReadOnlyQuoteSource:
             raise RuntimeError(f"MT5 symbol identity mismatch: expected XAUUSD, received {actual_name!r}")
         if not self.mt5.symbol_select(self.symbol, True):
             raise RuntimeError(f"MT5 could not select {self.symbol} in Market Watch")
-        tick = self.mt5.symbol_info_tick(self.symbol)
-        if tick is None:
-            raise RuntimeError(f"MT5 returned no latest tick for {self.symbol}")
-        timestamp_ms = getattr(tick, "time_msc", None)
-        if not isinstance(timestamp_ms, int) or isinstance(timestamp_ms, bool) or timestamp_ms <= 0:
-            raise RuntimeError("MT5 tick is missing a valid millisecond source timestamp")
+
+    def _received_at(self) -> datetime:
         received_at = self.clock()
         if received_at.tzinfo is None or received_at.utcoffset() is None:
             raise ValueError("clock must return a timezone-aware datetime")
-        source_timestamp = datetime.fromtimestamp(timestamp_ms / 1000, tz=timezone.utc)
+        return received_at.astimezone(timezone.utc)
+
+    @staticmethod
+    def _field(tick: Any, name: str) -> Any:
+        try:
+            return tick[name]
+        except (TypeError, KeyError, IndexError, ValueError):
+            return getattr(tick, name, None)
+
+    def _normalize_tick(self, tick: Any, received_at: datetime) -> NormalizedQuote:
+        timestamp_ms = self._field(tick, "time_msc")
+        if not isinstance(timestamp_ms, Integral) or isinstance(timestamp_ms, bool) or timestamp_ms <= 0:
+            raise RuntimeError("MT5 tick is missing a valid millisecond source timestamp")
+        source_timestamp = datetime.fromtimestamp(int(timestamp_ms) / 1000, tz=timezone.utc)
         return NormalizedQuote(
             provider="Exness-MT5",
             feed_id=self.feed_id,
             instrument="XAUUSD",
             source_timestamp=source_timestamp,
-            received_at=received_at.astimezone(timezone.utc),
-            bid=getattr(tick, "bid", None),
-            ask=getattr(tick, "ask", None),
+            received_at=received_at,
+            bid=self._field(tick, "bid"),
+            ask=self._field(tick, "ask"),
         )
+
+    def read_latest(self) -> NormalizedQuote:
+        """Read the latest available terminal tick; polling may miss intermediate events."""
+        self._ensure_symbol()
+        tick = self.mt5.symbol_info_tick(self.symbol)
+        if tick is None:
+            raise RuntimeError(f"MT5 returned no latest tick for {self.symbol}")
+        return self._normalize_tick(tick, self._received_at())
+
+    def read_history(
+        self,
+        start: datetime,
+        end: datetime,
+        *,
+        max_ticks: int = 100_000,
+    ) -> tuple[NormalizedQuote, ...]:
+        """Fetch a bounded historical interval using MT5's COPY_TICKS_ALL mode.
+
+        Equal source timestamps are retained: they may represent distinct events.
+        Rows must be chronological; this method never sorts or silently repairs
+        provider output. received_at marks completion of the terminal query, not
+        the original live-arrival time of each historical event.
+        """
+        for value, name in ((start, "start"), (end, "end")):
+            if value.tzinfo is None or value.utcoffset() is None:
+                raise ValueError(f"{name} must be timezone-aware")
+        start_utc = start.astimezone(timezone.utc)
+        end_utc = end.astimezone(timezone.utc)
+        if end_utc <= start_utc:
+            raise ValueError("end must be later than start")
+        if not isinstance(max_ticks, int) or isinstance(max_ticks, bool) or max_ticks < 1:
+            raise ValueError("max_ticks must be a positive integer")
+
+        self._ensure_symbol()
+        flags = getattr(self.mt5, "COPY_TICKS_ALL", None)
+        if flags is None:
+            raise RuntimeError("MT5 bridge does not expose COPY_TICKS_ALL")
+        rows = self.mt5.copy_ticks_range(self.symbol, start_utc, end_utc, flags)
+        if rows is None:
+            error = getattr(self.mt5, "last_error", lambda: "unknown MT5 error")()
+            raise RuntimeError(f"MT5 historical tick request failed: {error}")
+        count = len(rows)
+        if count > max_ticks:
+            raise RuntimeError(
+                f"MT5 returned {count} ticks, exceeding max_ticks={max_ticks}; request a smaller interval"
+            )
+        if count == 0:
+            return ()
+
+        received_at = self._received_at()
+        normalized: list[NormalizedQuote] = []
+        previous_timestamp: datetime | None = None
+        for row in rows:
+            quote = self._normalize_tick(row, received_at)
+            if previous_timestamp is not None and quote.source_timestamp < previous_timestamp:
+                raise RuntimeError("MT5 historical ticks are not in chronological order")
+            normalized.append(quote)
+            previous_timestamp = quote.source_timestamp
+        return tuple(normalized)
