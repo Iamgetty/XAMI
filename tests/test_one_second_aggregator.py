@@ -143,3 +143,16 @@ def test_invalid_stale_threshold_is_rejected():
         agg.snapshot("p-a", "f-1", START,
                      created_at=START + timedelta(seconds=1),
                      stale_after=timedelta(0))
+
+
+def test_replay_snapshot_ignores_quotes_received_after_snapshot_time():
+    agg = OneSecondAggregator()
+    agg.ingest(quote(second=0, sequence="early"))
+    agg.ingest(quote(second=5, sequence="future"))
+    result = agg.snapshot(
+        "p-a", "f-1", START,
+        created_at=START + timedelta(seconds=1),
+        stale_after=timedelta(seconds=2),
+    )
+    assert result.status == "OK"
+    assert result.last_received_at == START + timedelta(microseconds=100_000)
