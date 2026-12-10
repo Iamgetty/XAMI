@@ -1,34 +1,21 @@
-"""Chronological walk-forward and untouched-holdout partitioning.
-
-This module defines data boundaries only. It does not fit models, tune
-parameters, create signals, or guarantee that caller-generated intents are
-causal. Callers must construct each fold's intents using only information
-available at that point in time.
-"""
+"""Chronological walk-forward partitioning with label-horizon purging."""
 from __future__ import annotations
-
 from dataclasses import dataclass
 from typing import Mapping, Sequence
-
-from app.evaluation.engine import (
-    CostAwareEvaluator,
-    EvaluationConfig,
-    EvaluationResult,
-)
+from app.evaluation.engine import CostAwareEvaluator, EvaluationConfig, EvaluationResult
 from app.models import Tick
-
 
 @dataclass(frozen=True)
 class EvaluationWindow:
-    """Half-open observation ranges; end indexes are excluded."""
-
+    """Half-open observation ranges; purge and embargo are excluded."""
     fold: int
     train_start: int
     train_end: int
+    purge_start: int
+    purge_end: int
     embargo_start: int
     test_start: int
     test_end: int
-
 
 @dataclass(frozen=True)
 class WalkForwardPlan:
@@ -36,142 +23,95 @@ class WalkForwardPlan:
     folds: tuple[EvaluationWindow, ...]
     holdout_start: int | None
     holdout_end: int | None
-
     @property
     def has_holdout(self) -> bool:
         return self.holdout_start is not None
-
 
 @dataclass(frozen=True)
 class FoldEvaluation:
     window: EvaluationWindow
     result: EvaluationResult
 
-
 def build_walk_forward_plan(
-    observation_count: int,
-    initial_train_size: int,
-    test_size: int,
-    step_size: int,
-    *,
-    embargo_ticks: int = 0,
-    holdout_size: int = 0,
+    observation_count: int, initial_train_size: int, test_size: int, step_size: int, *,
+    embargo_ticks: int = 0, purge_ticks: int = 0, holdout_size: int = 0,
 ) -> WalkForwardPlan:
-    """Create expanding-window folds followed by an optional untouched tail.
+    """Create expanding folds; purge the trailing training label horizon.
 
-    All sizes are observation counts, not elapsed time. Each test window is
-    disjoint: step_size must be at least test_size. The training window expands
-    by step_size each fold. An embargo gap separates each fold's training end
-    from its test start. The trailing holdout is excluded from all folds.
+    purge_ticks is the maximum forward label horizon in quote observations.
+    A training label's final observation must precede the raw training cutoff.
+    The purge and optional embargo are separate, explicit excluded intervals.
+    Sizes are observations, not elapsed time.
     """
-    values = (observation_count, initial_train_size, test_size, step_size,
-              embargo_ticks, holdout_size)
-    if any(not isinstance(value, int) or isinstance(value, bool) for value in values):
+    values=(observation_count,initial_train_size,test_size,step_size,embargo_ticks,purge_ticks,holdout_size)
+    if any(not isinstance(v,int) or isinstance(v,bool) for v in values):
         raise ValueError("partition sizes must be integers")
-    if observation_count < 2 or initial_train_size < 2 or test_size < 2:
+    if observation_count<2 or initial_train_size<2 or test_size<2:
         raise ValueError("observation, training and test sizes must be at least two")
-    if step_size < test_size:
+    if step_size<test_size:
         raise ValueError("step_size must be at least test_size to keep test windows disjoint")
-    if embargo_ticks < 0 or holdout_size < 0:
-        raise ValueError("embargo_ticks and holdout_size cannot be negative")
-    if holdout_size not in (0,) and holdout_size < 2:
+    if embargo_ticks<0 or purge_ticks<0 or holdout_size<0:
+        raise ValueError("embargo_ticks, purge_ticks and holdout_size cannot be negative")
+    if holdout_size not in (0,) and holdout_size<2:
         raise ValueError("holdout_size must be zero or at least two observations")
-    if initial_train_size + embargo_ticks + test_size > observation_count - holdout_size:
-        raise ValueError("not enough observations for initial train, embargo and test windows")
-
-    holdout_start = observation_count - holdout_size if holdout_size else None
-    development_end = holdout_start if holdout_start is not None else observation_count
-    folds: list[EvaluationWindow] = []
-    train_end = initial_train_size
-    fold_number = 0
-
+    if initial_train_size+purge_ticks+embargo_ticks+test_size>observation_count-holdout_size:
+        raise ValueError("not enough observations for initial train, purge, embargo and test windows")
+    holdout_start=observation_count-holdout_size if holdout_size else None
+    development_end=holdout_start if holdout_start is not None else observation_count
+    folds=[]
+    raw_train_end=initial_train_size
     while True:
-        test_start = train_end + embargo_ticks
-        test_end = test_start + test_size
-        if test_end > development_end:
+        train_end=raw_train_end-purge_ticks
+        test_start=raw_train_end+embargo_ticks
+        test_end=test_start+test_size
+        if test_end>development_end:
             break
+        if train_end<2:
+            raise ValueError("purge_ticks leaves fewer than two training observations")
         folds.append(EvaluationWindow(
-            fold=fold_number,
-            train_start=0,
-            train_end=train_end,
-            embargo_start=train_end,
-            test_start=test_start,
-            test_end=test_end,
+            fold=len(folds),train_start=0,train_end=train_end,
+            purge_start=train_end,purge_end=raw_train_end,
+            embargo_start=raw_train_end,test_start=test_start,test_end=test_end,
         ))
-        fold_number += 1
-        train_end += step_size
-
+        raw_train_end+=step_size
     if not folds:
         raise ValueError("partition settings produce no complete walk-forward folds")
+    return WalkForwardPlan(observation_count,tuple(folds),
+                           holdout_start,observation_count if holdout_start is not None else None)
 
-    return WalkForwardPlan(
-        observation_count=observation_count,
-        folds=tuple(folds),
-        holdout_start=holdout_start,
-        holdout_end=observation_count if holdout_start is not None else None,
-    )
-
-
-def evaluate_walk_forward(
-    ticks: Sequence[Tick],
-    intents: Mapping[int, float],
-    plan: WalkForwardPlan,
-    config: EvaluationConfig | None = None,
-) -> tuple[FoldEvaluation, ...]:
-    """Evaluate only fold test windows using globally indexed causal intents.
-
-    Intents outside test windows are not executed. The caller is responsible
-    for producing each intent without future information and for fitting any
-    model only on that fold's [train_start, train_end) observations.
-    """
-    _validate_plan_data(ticks, plan)
-    evaluator = CostAwareEvaluator(config)
-    results = []
+def evaluate_walk_forward(ticks: Sequence[Tick], intents: Mapping[int,float],
+                           plan: WalkForwardPlan, config: EvaluationConfig|None=None
+                           ) -> tuple[FoldEvaluation,...]:
+    """Evaluate only test intents; caller must generate them causally."""
+    _validate_plan_data(ticks,plan)
+    evaluator=CostAwareEvaluator(config)
+    results=[]
     for window in plan.folds:
-        local_ticks = ticks[window.test_start:window.test_end]
-        local_intents = {
-            index - window.test_start: target
-            for index, target in intents.items()
-            if window.test_start <= index < window.test_end
-        }
-        result = evaluator.run(local_ticks, local_intents)
-        results.append(FoldEvaluation(window=window, result=result))
+        local={i-window.test_start:v for i,v in intents.items()
+               if window.test_start<=i<window.test_end}
+        results.append(FoldEvaluation(window,evaluator.run(ticks[window.test_start:window.test_end],local)))
     return tuple(results)
 
-
-def evaluate_untouched_holdout(
-    ticks: Sequence[Tick],
-    intents: Mapping[int, float],
-    plan: WalkForwardPlan,
-    config: EvaluationConfig | None = None,
-) -> EvaluationResult:
-    """Evaluate the reserved trailing holdout in a separate explicit call.
-
-    This separation is a workflow guard, not a technical guarantee against
-    researchers inspecting the holdout and then tuning against it.
-    """
-    _validate_plan_data(ticks, plan)
+def evaluate_untouched_holdout(ticks: Sequence[Tick],intents: Mapping[int,float],
+                               plan: WalkForwardPlan,config: EvaluationConfig|None=None)->EvaluationResult:
+    _validate_plan_data(ticks,plan)
     if not plan.has_holdout:
         raise ValueError("this plan does not reserve an untouched holdout")
-    start = plan.holdout_start
-    end = plan.holdout_end
-    if any(index < start or index >= end for index in intents):
+    start,end=plan.holdout_start,plan.holdout_end
+    if any(i<start or i>=end for i in intents):
         raise ValueError("holdout intents must be indexed only inside the holdout range")
-    local_ticks = ticks[start:end]
-    local_intents = {index - start: target for index, target in intents.items()}
-    return CostAwareEvaluator(config).run(local_ticks, local_intents)
+    return CostAwareEvaluator(config).run(ticks[start:end],{i-start:v for i,v in intents.items()})
 
-
-def _validate_plan_data(ticks: Sequence[Tick], plan: WalkForwardPlan) -> None:
-    if len(ticks) != plan.observation_count:
+def _validate_plan_data(ticks: Sequence[Tick],plan: WalkForwardPlan)->None:
+    if len(ticks)!=plan.observation_count:
         raise ValueError("tick count does not match the partition plan")
     if not ticks:
         raise ValueError("partition data cannot be empty")
-    source = ticks[0].source
-    previous_timestamp = None
+    source=ticks[0].source
+    previous=None
     for tick in ticks:
-        if tick.symbol != "XAUUSD" or tick.source != source:
+        if tick.symbol!="XAUUSD" or tick.source!=source:
             raise ValueError("partition data must be one XAUUSD provider stream")
-        if previous_timestamp is not None and tick.timestamp <= previous_timestamp:
+        if previous is not None and tick.timestamp<=previous:
             raise ValueError("partition data must be strictly chronological")
-        previous_timestamp = tick.timestamp
+        previous=tick.timestamp

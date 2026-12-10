@@ -39,7 +39,7 @@ Risk veto can block any action. Missing, stale, invalid or conflicting data fail
 - `app/`: API, market contracts, state baseline, risk veto and paper decision log.
 - `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay and causal tick features.
 - `app/behavior/`: causal descriptors, breakout state machine and offline labels.
-- `app/evaluation/`: cost-aware event-driven evaluation, quote-count partitions and elapsed-time/session-aligned partitions.
+- `app/evaluation/`: cost-aware event-driven evaluation, quote-count and elapsed-time/session-aligned partitions, with explicit future-label purging.
 - `docs/research/`, `docs/experiments/`, `tests/`.
 
 ## 8. Milestone ledger
@@ -61,6 +61,9 @@ Branch `xami/walk-forward-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/6 
 ### M4 follow-up — Time-based windows and session alignment
 Branch `xami/time-based-evaluation-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/7 against PR #6. Adds elapsed-UTC-duration folds, elapsed embargo, optional trailing holdout and caller-supplied session-boundary snapping. Session calendars are not hard-coded; caller must supply complete provider-specific boundaries. Synthetic tests validate mechanics only; empirical performance remains untested. Implementation head `5655e323e7b30db790912d29b33926f52225e49d` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48556567432. The subsequent reference-only commit does not change application or test code.
 
+### M4 follow-up — Future-label purging
+Branch `xami/label-purging-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/8 against PR #7. Adds `purge_ticks` and `purge_duration` to quote-count and elapsed-time walk-forward planners. Purge and embargo are separate explicit intervals; defaults preserve existing behavior. The caller must declare the maximum forward-label horizon used by its experiment. Historical feature lookback is not automatically purged because causal past-only features may legitimately use earlier quotes. Synthetic mechanics tests only; no empirical market-performance claim. Application/test tree `e025ad36635f896af2c97cd73f8f69454a334e14` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48558524836 (56 tests passed). The final run includes an edge case where a supplied session boundary falls between quote timestamps; training is kept strictly before the raw cutoff.
+
 ### M5 — Monitored live paper trading
 Only after M4 evidence: feed health, stale/outlier/disconnection handling, paper order lifecycle, monitoring, audit logs, alerts and kill switches. No real capital/live orders.
 
@@ -68,7 +71,7 @@ Only after M4 evidence: feed health, stale/outlier/disconnection handling, paper
 Only after paper evidence and explicit approval: broker specifications, execution/cost/margin/liquidation rules, security and independent review. Live trading remains disabled without explicit authorization.
 
 ## 9. Open dependencies
-Acquire licensed historical XAUUSD bid/ask data with source/coverage metadata. Validate provider session calendars, timezone and daylight-saving transitions. Establish realistic costs. Validate behaviour on real data. Define risk/abstention policy. Implement label-horizon purging/embargo, baselines, stability and uncertainty analysis. Tie CI evidence to exact head SHA.
+Acquire licensed historical XAUUSD bid/ask data with source/coverage metadata. Validate provider session calendars, timezone and daylight-saving transitions. Establish realistic costs. Validate behaviour on real data. Define risk/abstention policy. Validate label-horizon purging parameters against each strategy's label definitions; build baselines, stability and uncertainty analysis. Tie CI evidence to exact head SHA.
 
 ## 10. Mandatory PR and continuity protocol
 Every PR links this reference, states purpose/scope/acceptance criteria, lists files/design decisions, records hypotheses/data provenance/limitations, tests and exact-head CI, completed/partial/blocked work, risks and next steps, and updates this ledger. Keep PRs draft until evidence/review requirements are met. Never merge to main, deploy, connect a broker or enable live execution without explicit approval. At each continuation, reread this document and inspect current repository/PR/CI state. “Continue” does not authorize merges, deployment or live trading.
