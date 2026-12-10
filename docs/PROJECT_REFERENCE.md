@@ -326,3 +326,6 @@ The integrated XAUUSD decision engine now reuses the existing `CausalBehaviourEn
 
 ### Breakout-state checkpoint continuity
 The causal behaviour engine now persists its rolling XAUUSD window, feed/cursor identity, pending breakout level/count and last breakout status in a validated versioned checkpoint. The integrated decision-engine checkpoint now uses version 2 and includes the complete behaviour checkpoint; older version-1 checkpoints are rejected rather than silently dropping breakout context. Restore does not synthesize a market tick. Regression tests cover pending confirmation continuity and malformed pending state.
+
+
+**Causal breakout integration validation:** Exact application/test head `b6502bc267ff7f1880ac589252490f05be2cfe88` passed GitHub Actions XAMI CI run #382: **346 passed, 1 existing warning**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48673116807. This confirms synthetic test mechanics only; no licensed live XAUUSD data has been evaluated and no profitability claim is made.
