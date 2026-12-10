@@ -20,7 +20,7 @@ _ALLOWED_MARKET_TYPES = {"spot_otc", "broker_cfd", "other_spot"}
 def _utc_iso(value: datetime, name: str) -> str:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{name} must be timezone-aware")
-    return value.astimezone(timezone.utc).isoformat()
+    return value.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
 
 @dataclass(frozen=True, slots=True)
