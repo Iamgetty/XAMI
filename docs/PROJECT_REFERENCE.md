@@ -311,3 +311,7 @@ The user confirmed that the exact gold symbol in their Exness MT5 Market Watch i
 
 
 **Exness XAUUSDm mapping validation:** Exact implementation/test head `3c2eb1b5cc3da3dd80dbf69075373ce3f51a3735` passed GitHub Actions XAMI CI run #375: all workflow test steps completed successfully. Run: https://github.com/Iamgetty/XAMI/actions/runs/48669247235. The tests use synthetic MT5 metadata and quotes; they do not validate the user's actual Exness contract values or connect to the terminal.
+
+
+### Causal acceleration and reversal-risk integration
+The integrated XAUUSD decision snapshot now includes past-only acceleration, rolling return volatility, latest-move expansion, simple price structure and a reversal-risk label. A directional candidate is vetoed when the change between the latest two quote returns materially opposes the established movement. The acceleration threshold is expressed in basis points per observation and is cadence-dependent; it is an uncalibrated research guard, not a guaranteed reversal detector. Synthetic regression coverage confirms a reversal-shaped sequence produces NO_TRADE. This adds no broker execution or live trading functionality.

@@ -57,6 +57,24 @@ def test_feed_isolation_and_timestamp_order_are_enforced():
         other.update(make_tick(0, 2001))
 
 
+def test_acceleration_reversal_vetoes_otherwise_aligned_trend():
+    config = DecisionConfig(
+        short_lookback=4, long_lookback=5,
+        short_min_momentum_bps=0.5, long_min_momentum_bps=0.5,
+        short_min_persistence=0.5, long_min_persistence=0.5,
+        max_opposing_acceleration_bps=2.0,
+    )
+    engine = IntegratedDecisionEngine(config)
+    result = None
+    for i, price in enumerate([2000.0, 2001.0, 2002.0, 2003.0, 2004.0, 2003.8]):
+        result = engine.update(make_tick(i, price))
+    assert result.action == "NO_TRADE"
+    assert result.regime == "POSSIBLE_REVERSAL"
+    assert result.acceleration_bps < -2.0
+    assert result.reversal_risk == "ELEVATED"
+    assert result.structure == "HIGHER"
+
+
 def test_config_rejects_invalid_lookbacks():
     with pytest.raises(ValueError):
         DecisionConfig(short_lookback=10, long_lookback=10)

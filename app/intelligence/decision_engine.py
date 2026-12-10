@@ -9,6 +9,7 @@ from collections import deque
 from datetime import datetime, timezone
 from dataclasses import asdict, dataclass
 from math import isfinite
+from statistics import fmean, pstdev
 from typing import Literal
 
 from app.models import Tick
@@ -27,12 +28,14 @@ class DecisionConfig:
     long_min_persistence: float = 0.60
     max_spread_bps: float = 20.0
     max_opposing_last_move_bps: float = 1.5
+    max_opposing_acceleration_bps: float = 2.0
 
     def __post_init__(self) -> None:
         if self.short_lookback < 2 or self.long_lookback <= self.short_lookback:
             raise ValueError("long_lookback must exceed short_lookback >= 2")
         for name in ("short_min_momentum_bps", "long_min_momentum_bps",
-                     "max_spread_bps", "max_opposing_last_move_bps"):
+                     "max_spread_bps", "max_opposing_last_move_bps",
+                     "max_opposing_acceleration_bps"):
             value = getattr(self, name)
             if not isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
@@ -53,6 +56,11 @@ class DecisionSnapshot:
     long_momentum_bps: float | None
     short_persistence: float | None
     long_persistence: float | None
+    acceleration_bps: float
+    volatility_bps: float
+    range_expansion: float
+    structure: str
+    reversal_risk: str
     spread_bps: float
     regime: str
     ready: bool
@@ -201,7 +209,14 @@ class IntegratedDecisionEngine:
                 short_momentum, long_momentum, short_persistence, long_persistence,
                 spread_bps, "UNCONFIRMED_TREND", True)
 
-        # Last quote-to-quote move is a simple opposing-move warning, not acceleration or a reversal model.
+        behaviour = self._behaviour_metrics()
+        if behaviour["reversal_risk"] == "ELEVATED":
+            return self._decision(tick, "NO_TRADE",
+                "Causal acceleration sharply opposes the established movement; reversal risk is elevated.",
+                0.0, short_momentum, long_momentum, short_persistence, long_persistence,
+                spread_bps, "POSSIBLE_REVERSAL", True)
+
+        # Last quote-to-quote move is a separate one-observation veto.
         recent = list(self._ticks)
         last_move = ((recent[-1].mid - recent[-2].mid) / recent[-2].mid) * 10_000
         if last_move * short_direction < -self.config.max_opposing_last_move_bps:
@@ -221,12 +236,42 @@ class IntegratedDecisionEngine:
             strength, short_momentum, long_momentum, short_persistence, long_persistence,
             spread_bps, "TRENDING_UP" if short_direction > 0 else "TRENDING_DOWN", True)
 
-    @staticmethod
-    def _decision(tick, action, reason, score, sm, lm, sp, lp, spread, regime, ready):
+    def _behaviour_metrics(self) -> dict[str, float | str]:
+        """Compute past-only movement, acceleration and volatility descriptors."""
+        mids = [tick.mid for tick in self._ticks]
+        returns = [
+            (mids[index] - mids[index - 1]) / mids[index - 1] * 10_000
+            for index in range(1, len(mids))
+        ]
+        acceleration = returns[-1] - returns[-2] if len(returns) >= 2 else 0.0
+        volatility = pstdev(returns) if len(returns) >= 2 else 0.0
+        mean_prior_move = fmean(abs(value) for value in returns[:-1]) if len(returns) > 1 else 0.0
+        expansion = abs(returns[-1]) / mean_prior_move if mean_prior_move > 0 and returns else 0.0
+        momentum = ((mids[-1] - mids[0]) / mids[0] * 10_000) if len(mids) > 1 else 0.0
+        structure = ("HIGHER" if mids[-1] > mids[0] else
+                     "LOWER" if mids[-1] < mids[0] else "RANGE") if mids else "UNKNOWN"
+        reversal = ("ELEVATED" if momentum * acceleration < 0
+                    and abs(acceleration) >= self.config.max_opposing_acceleration_bps
+                    else "UNCONFIRMED")
+        return {
+            "acceleration_bps": acceleration,
+            "volatility_bps": volatility,
+            "range_expansion": expansion,
+            "structure": structure,
+            "reversal_risk": reversal,
+        }
+
+    def _decision(self, tick, action, reason, score, sm, lm, sp, lp, spread, regime, ready):
+        behaviour = self._behaviour_metrics()
         return DecisionSnapshot(
             observed_at=tick.timestamp, source=tick.source, action=action,
             reason=reason, score=round(max(0.0, min(1.0, score)), 4),
             short_momentum_bps=sm, long_momentum_bps=lm,
             short_persistence=sp, long_persistence=lp,
+            acceleration_bps=behaviour["acceleration_bps"],
+            volatility_bps=behaviour["volatility_bps"],
+            range_expansion=behaviour["range_expansion"],
+            structure=behaviour["structure"],
+            reversal_risk=behaviour["reversal_risk"],
             spread_bps=spread, regime=regime, ready=ready,
         )
