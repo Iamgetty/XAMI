@@ -39,7 +39,7 @@ Risk veto can block any action. Missing, stale, invalid or conflicting data fail
 - `app/`: API, market contracts, state baseline, risk veto and paper decision log.
 - `app/data/`: provider-aware ingestion, quality diagnostics, SQLite, replay and causal tick features.
 - `app/behavior/`: causal descriptors, breakout state machine and offline labels.
-- `app/evaluation/`: cost-aware event-driven evaluation, quote-count and elapsed-time/session-aligned partitions, explicit future-label purging, and fold-level stability/uncertainty summaries.
+- `app/evaluation/`: cost-aware event-driven evaluation, quote-count and elapsed-time/session-aligned partitions, explicit future-label purging, fold-level stability/uncertainty summaries, and fixed-intent execution-cost sensitivity analysis.
 - `app/strategies/`: transparent, causal XAUUSD short-duration and longer-horizon movement-following research baselines, plus fold-isolated evaluation against purged walk-forward plans.
 - `docs/research/`, `docs/experiments/`, `tests/`.
 
@@ -79,6 +79,9 @@ Only after paper evidence and explicit approval: broker specifications, executio
 
 ### M4 follow-up — Fold stability and uncertainty
 Branch `xami/stability-analysis-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/11. Adds fold-level dispersion, trade concentration and losing-streak summaries plus a deterministic moving-block bootstrap interval for mean fold return. The interval is descriptive and depends on fold count/block length; it is not a significance guarantee. Final application/test tree `8ce4aa691ace266a2ab273375a9035b6c4e20bc3` passed CI run https://github.com/Iamgetty/XAMI/actions/runs/48560843731 (73 tests passed). This CI passed for exact implementation/test head `5b616c6e17d04639a5622b27e46a34766f43a549` and tree `8ce4aa691ace266a2ab273375a9035b6c4e20bc3`. Synthetic mechanics tests only; licensed data and empirical validation remain outstanding.
+
+### M4 follow-up — Execution-cost sensitivity analysis
+Branch `xami/cost-sensitivity-m4`; draft PR https://github.com/Iamgetty/XAMI/pull/12. Replays fixed XAUUSD target intents across explicit slippage, commission, financing and spread-threshold scenario grids. Reports P&L, drawdown, fill/rejection and residual-exposure outcomes without regenerating signals. Exact implementation/test head `291812c3cfa80014f1b58bd555d68ae15bfdb276` passed GitHub Actions run https://github.com/Iamgetty/XAMI/actions/runs/48561880282 (82 tests passed). Synthetic mechanics tests only; cost assumptions are hypothetical until calibrated to documented provider/broker terms. No empirical market-performance conclusion.
 
 ## 9. Open dependencies
 Acquire licensed historical XAUUSD bid/ask data with source/coverage metadata. Validate provider session calendars, timezone and daylight-saving transitions. Establish realistic costs. Validate behaviour on real data. Define risk/abstention policy. Validate label-horizon purging parameters against each strategy's label definitions; integrate baselines into fold evaluation; build stability and uncertainty analysis. Tie CI evidence to exact head SHA.
