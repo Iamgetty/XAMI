@@ -1,7 +1,7 @@
 # Experiment XAMI-2026-003 — Cost-aware evaluation engine
 
 **Milestone:** M4 foundation  
-**Status:** Implementation submitted for CI; no market-performance result  
+**Status:** Implementation and CI passed on code commit `28dcf7120b8a6937a4bd6d99625fee11f2520424`; no market-performance result  
 **Instrument:** XAUUSD only  
 **Code branch:** `xami/cost-aware-evaluation-m4`  
 **Parent milestone:** M3 causal behaviour descriptors
@@ -42,7 +42,7 @@ This experiment validates evaluation mechanics, not a trading strategy. It does 
 
 Automated tests cover bid/ask side correctness for long and short trades, latency, commission, slippage, financing, partial fills, spread rejection, provider isolation, chronological order and intent validation.
 
-The CI result must be checked against the exact PR head SHA before this experiment is marked verified. Synthetic fixtures validate code behaviour only; they are not evidence of XAUUSD strategy performance.
+GitHub Actions run `48508022261` completed successfully for code commit `28dcf7120b8a6937a4bd6d99625fee11f2520424` (test job passed). Synthetic fixtures validate code behaviour only; they are not evidence of XAUUSD strategy performance.
 
 ## Acceptance criteria for this foundation
 
