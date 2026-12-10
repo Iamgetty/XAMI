@@ -9,13 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Mapping
+from app.data.bounded_quote_processor import BoundedQuoteProcessor, QueueStats
 
-from app.data.bounded_quote_processor import (
-    BoundedQuoteProcessor,
-    EventQueueFull,
-    QueueStats,
-)
 from app.data.event_ingestion import IngestedQuote, Normalizer, RawFirstQuoteIngestor
 from app.data.feed_health import FeedHealthMonitor, FeedHealthSnapshot
 from app.data.one_second_aggregator import OneSecondAggregator, QuoteSnapshot
