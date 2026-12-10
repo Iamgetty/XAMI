@@ -196,3 +196,51 @@ def test_stream_rejects_invalid_global_feed_capacity(tmp_path, max_feeds):
     archive = RawEventStore(tmp_path / "invalid-capacity.sqlite")
     with pytest.raises(ValueError, match="positive integer"):
         ContinuousXAUUSDStream(archive=archive, max_feeds=max_feeds)
+
+
+def test_coordinator_owns_worker_start_stop_and_graceful_drain(tmp_path):
+    _, stream = build(tmp_path)
+    assert stream.worker_snapshot() is None
+
+    stream.start_worker()
+    assert stream.worker_snapshot().thread_alive
+
+    stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
+    with pytest.raises(RuntimeError, match="worker is active"):
+        stream.process_pending()
+
+    assert stream.stop_worker(drain=True, timeout=2)
+    snapshot = stream.worker_snapshot()
+    assert snapshot.state.value == "STOPPED"
+    assert snapshot.processed_events == 1
+    assert stream.queue_stats().pending == 0
+
+
+def test_coordinator_worker_stop_without_drain_preserves_queue_for_restart(tmp_path):
+    _, stream = build(tmp_path)
+    stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
+
+    stream.start_worker()
+    assert stream.stop_worker(drain=False, timeout=2)
+    assert stream.queue_stats().pending == 1
+
+    stream.start_worker()
+    assert stream.stop_worker(drain=True, timeout=2)
+    assert stream.worker_snapshot().processed_events == 1
+    assert stream.queue_stats().pending == 0
+
+
+def test_coordinator_stop_before_worker_start_is_safe(tmp_path):
+    _, stream = build(tmp_path)
+    assert stream.stop_worker(drain=True, timeout=1)
+    assert stream.worker_snapshot() is None
+
+
+def test_coordinator_rejects_manual_drain_while_worker_is_active(tmp_path):
+    _, stream = build(tmp_path)
+    stream.start_worker()
+    try:
+        with pytest.raises(RuntimeError, match="worker is active"):
+            stream.process_pending()
+    finally:
+        assert stream.stop_worker(drain=True, timeout=2)
