@@ -10,7 +10,12 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from time import perf_counter_ns\n\nfrom typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from app.data.mt5_checkpoint import MT5CheckpointStore
+from time import perf_counter_ns
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.data.mt5_checkpoint import MT5CheckpointStore
 from typing import Callable
 
 from app.data.mt5_readonly import MT5ReadOnlyQuoteSource
