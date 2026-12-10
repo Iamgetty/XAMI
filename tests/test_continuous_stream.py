@@ -246,12 +246,13 @@ def test_coordinator_worker_stop_without_drain_preserves_queue_for_restart(tmp_p
         rights_status="research_approved",
         rights_evidence_ref="approved-data-contract",
     )
-    stream.start_worker()
+    # Queue both quotes before starting the consumer. Once the first is
+    # in-flight, the second remains pending behind it.
     stream.ingest("broker-a", "spot-gold", make_payload(T0), received_at=T0)
-    assert entered.wait(2)
-
     later = T0 + timedelta(milliseconds=1)
     stream.ingest("broker-a", "spot-gold", make_payload(later), received_at=later)
+    stream.start_worker()
+    assert entered.wait(2)
 
     # Request stop while the first downstream call is blocked. The worker must
     # finish that in-flight event, then exit without draining the second quote.
