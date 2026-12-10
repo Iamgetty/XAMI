@@ -258,3 +258,7 @@ The user has an Exness account registered in Nigeria and uses MT5. Exness's curr
 
 ### MT5 historical tick retrieval follow-up
 Extended `app/data/mt5_readonly.py` with bounded `read_history(start, end, max_ticks)` using MT5 `copy_ticks_range` / `COPY_TICKS_ALL`. It verifies timezone-aware intervals and exact XAUUSD symbol identity, applies a returned-row ceiling, preserves equal-millisecond events, rejects out-of-order data, and stamps each historical quote with query-completion receive time (not original live-arrival time). Synthetic tests cover successful history, equal timestamps, empty/error results, interval/limit validation, row ceiling and ordering. Important caveat: the ceiling is checked after MT5 materializes its result; callers must keep intervals short. No actual account history has been downloaded, and no claim of completeness/live cadence is made. Latest adapter/test/docs work is on PR #40; no trading methods or credentials are involved.
+
+
+### MT5 timestamp precision hardening
+Changed MT5 epoch-millisecond conversion to integer seconds plus integer millisecond remainder, avoiding unnecessary floating-point conversion. This preserves the millisecond precision supplied by MT5 only; it makes no claim of sub-millisecond resolution or event cadence.
