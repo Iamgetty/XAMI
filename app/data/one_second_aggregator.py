@@ -8,7 +8,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Iterable
 
 from app.data.quote_contract import NormalizedQuote
 
@@ -71,6 +70,7 @@ class OneSecondAggregator:
         self._buckets: dict[tuple[str, str, datetime], list[NormalizedQuote]] = {}
         self._last_source_time: dict[tuple[str, str], datetime] = {}
         self._last_received: dict[tuple[str, str], datetime] = {}
+        self._received_history: dict[tuple[str, str], list[datetime]] = {}
         self._seen_sequences: dict[tuple[str, str], set[str]] = {}
         self._event_flags: dict[tuple[str, str, datetime], set[str]] = {}
 
@@ -81,6 +81,7 @@ class OneSecondAggregator:
         key = (quote.provider, quote.feed_id)
         bucket_key = (quote.provider, quote.feed_id, _second_floor(received))
         self._buckets.setdefault(bucket_key, []).append(quote)
+        self._received_history.setdefault(key, []).append(received)
         flags = self._event_flags.setdefault(bucket_key, set())
 
         previous_source = self._last_source_time.get(key)
@@ -127,7 +128,8 @@ class OneSecondAggregator:
             self._buckets.get(bucket_key, []),
             key=lambda item: _utc(item.received_at, "received_at"),
         )
-        last_received = self._last_received.get(key)
+        eligible_received = [value for value in self._received_history.get(key, []) if value <= created]
+        last_received = max(eligible_received) if eligible_received else None
         stale = last_received is None or created - last_received > stale_after
         flags = set(self._event_flags.get(bucket_key, set()))
         if not events:
@@ -136,9 +138,16 @@ class OneSecondAggregator:
             if stale:
                 flags.add("feed_stale")
             return QuoteSnapshot(
-                provider, feed_id, "XAUUSD", start, end, created, status, stale, 0,
-                None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, last_received, None, (), tuple(sorted(flags)),
+                provider=provider, feed_id=feed_id, instrument="XAUUSD",
+                interval_start=start, interval_end=end, created_at=created,
+                status=status, stale=stale, event_count=0,
+                first_bid=None, last_bid=None, first_ask=None, last_ask=None,
+                last_midpoint=None, bid_high=None, bid_low=None, ask_high=None,
+                ask_low=None, midpoint_high=None, midpoint_low=None,
+                spread_min=None, spread_max=None, spread_mean=None,
+                first_source_timestamp=None, last_source_timestamp=None,
+                last_received_at=last_received, max_delivery_latency=None,
+                sequence_ids=(), flags=tuple(sorted(flags)),
             )
 
         bids = [item.bid for item in events]
