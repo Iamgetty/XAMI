@@ -11,7 +11,8 @@ NY = ZoneInfo("America/New_York")
 
 def observation(local_time, *, provider="tickfeed", instrument="XAUUSD", market_type="spot_otc", contract_month=None):
     return GoldMarketObservation(
-        provider=provider, feed_id="tickfeed-xauusd", instrument=instrument, market_type=market_type,\n        contract_month=contract_month,
+        provider=provider, feed_id="tickfeed-xauusd", instrument=instrument, market_type=market_type,
+        contract_month=contract_month,
         source_timestamp=local_time.astimezone(timezone.utc),
         received_at=local_time.astimezone(timezone.utc),
         bid="2000.00", ask="2000.10", currency="USD", quote_unit="USD/oz",
