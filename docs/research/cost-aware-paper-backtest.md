@@ -31,3 +31,16 @@ then run chronological walk-forward experiments with frozen configurations and a
 untouched holdout. A tick-count holding horizon is not a fixed time horizon: observed
 feed cadence must be measured and documented. No dataset is approved for XAMI
 research ingestion at the time this module is introduced.
+
+## Running from an approved manifest
+
+From the repository root:
+
+```powershell
+python -m app.intelligence.cost_aware_backtest .\research\dataset\manifest.json --holding-ticks 10 --commission-bps-per-side 0.5 --slippage-bps-per-side 0.5 --financing-bps-per-tick 0
+```
+
+The command verifies research approval, the dataset SHA-256, provider/feed identity
+and manifest UTC coverage before streaming the CSV. It fails closed on malformed
+rows, mixed feeds or out-of-coverage timestamps. The manifest and dataset must sit
+under the manifest directory. The output is JSON and marked paper-only.
