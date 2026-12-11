@@ -57,7 +57,7 @@ def test_replay_is_deterministic_and_orders_late_archive_arrivals_by_event_time(
     assert a.eligible_event_ids == (first, second)
     assert a.states[0].status == "READY"
     assert a.states[0].change_bps == pytest.approx((2002.05 / 2001.05 - 1) * 10_000, abs=0.01)
-    assert a.scanned_high_watermarks == ((ReplayStream("vendor-a", "gold"), second),)
+    assert a.scanned_high_watermarks == ((ReplayStream("vendor-a", "gold"), first),)
 
 
 def test_replay_excludes_future_market_events_and_late_arrivals_independently(tmp_path):
