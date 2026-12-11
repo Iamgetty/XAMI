@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +13,8 @@ class FakeMT5:
     def __init__(self, *, connected=True, tick=None):
         self.connected = connected
         self.info = SimpleNamespace(name="XAUUSDm")
-        self.tick = tick or SimpleNamespace(time_msc=1796979600123)
+        self.ticks = tick if isinstance(tick, list) else [tick or SimpleNamespace(time_msc=1796979600123)]
+        self.tick_index = 0
         self.calls = []
 
     def initialize(self):
@@ -34,7 +35,9 @@ class FakeMT5:
 
     def symbol_info_tick(self, symbol):
         self.calls.append(("symbol_info_tick", symbol))
-        return self.tick
+        tick = self.ticks[min(self.tick_index, len(self.ticks) - 1)]
+        self.tick_index += 1
+        return tick
 
     def shutdown(self):
         self.calls.append(("shutdown",))
@@ -58,6 +61,43 @@ def test_clock_diagnostic_brackets_calls_and_reports_offset_uncertainty():
     assert mt5.calls.count(("symbol_info_tick", "XAUUSDm")) == 3
     assert mt5.calls[-1] == ("shutdown",)
     assert "order_send" not in {call[0] for call in mt5.calls}
+
+
+def test_clock_diagnostic_separates_first_seen_tick_offsets_from_repeated_tick_age():
+    base_msc = 1796979600000
+    mt5 = FakeMT5(tick=[
+        SimpleNamespace(time_msc=base_msc + 123),
+        SimpleNamespace(time_msc=base_msc + 123),
+        SimpleNamespace(time_msc=base_msc + 373),
+        SimpleNamespace(time_msc=base_msc + 373),
+        SimpleNamespace(time_msc=base_msc + 623),
+    ])
+    wall_values = iter([
+        NOW + timedelta(milliseconds=ms)
+        for ms in (0, 0, 250, 250, 500, 500, 750, 750, 1000, 1000)
+    ])
+    mono_values = iter([i * 100_000 for i in range(10)])
+    result = run_clock_diagnostic(
+        mt5, samples=5, interval_ms=250,
+        wall_clock=lambda: next(wall_values),
+        monotonic_ns=lambda: next(mono_values),
+        sleep=lambda _: None,
+    )
+
+    summary = result["summary"]
+    assert [row["observation_kind"] for row in result["samples"]] == [
+        "new_source_timestamp", "repeated_latest_tick",
+        "new_source_timestamp", "repeated_latest_tick",
+        "new_source_timestamp",
+    ]
+    assert summary["distinct_source_timestamps"] == 3
+    assert summary["repeated_source_timestamp_count"] == 2
+    assert summary["all_sample_offset_range_ms"] == 250.0
+    assert summary["first_seen_tick_offset_min_ms"] == 123.0
+    assert summary["first_seen_tick_offset_median_ms"] == 123.0
+    assert summary["first_seen_tick_offset_max_ms"] == 123.0
+    assert summary["first_seen_tick_offset_range_ms"] == 0.0
+    assert summary["first_to_last_distinct_tick_offset_change_ms"] == 0.0
 
 
 @pytest.mark.parametrize("samples,interval", [(1, 100), (121, 100), (2, 9), (2, 5001)])
