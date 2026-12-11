@@ -318,3 +318,7 @@ As of 2026-12-11, XAMI is in research/paper-engineering stage. The existing PR #
 **Batch 2 remains open:** calibrated source-clock reference/quality policy and real provider session/calendar validation remain. The replay's receive-minus-source values are diagnostics, not measured network latency; current uncalibrated feeds must remain visibly uncalibrated.
 
 **Supplier onboarding next:** the user reports supplier approvals. The registry and retention-enforced archive boundary are implemented, but supplier names, approved API products/feed IDs, instrument coverage and exact permitted-use terms must be mapped into grant records before any concrete adapter is enabled.
+
+### Exness collection diagnostic regression checkpoint (2026-12-11)
+- Re-read `app/data/exness_collection_diagnostic.py` and its tests. The prior NumPy-like empty-result truth-value failure is handled using an explicit `len(rows) == 0` check, and `tests/test_exness_collection_diagnostic.py::test_collection_diagnostic_accepts_empty_array_like_history_result` covers it.
+- The diagnostic remains bounded, stdout-only and read-only. It does not persist events or establish lossless capture. Batch 1 still requires a real authenticated MT5 desktop run, history/continuity inspection and current contract/session verification.
