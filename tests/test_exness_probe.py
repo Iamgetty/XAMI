@@ -71,6 +71,16 @@ def test_probe_reports_symbol_spec_and_read_only_quote_without_account_data():
     assert mt5.calls[-1] == ("shutdown",)
 
 
+def test_history_window_uses_broker_tick_clock_not_local_pc_clock():
+    mt5 = FakeMT5()
+    local_clock_far_ahead = datetime(2026, 12, 11, 12, 0, 0, tzinfo=UTC)
+    result = run_probe(mt5, now=local_clock_far_ahead)
+    assert result["history_probe"]["returned_tick_count"] == 2
+    assert result["history_probe"]["requested_end_utc"] == (
+        "2026-12-11T09:00:00.123000+00:00"
+    )
+
+
 def test_probe_fails_closed_when_terminal_is_disconnected():
     mt5 = FakeMT5(connected=False)
     with pytest.raises(RuntimeError, match="not connected"):
