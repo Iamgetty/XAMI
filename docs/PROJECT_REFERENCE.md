@@ -433,3 +433,7 @@ C:\Python313\python.exe -m app.data.exness_collection_diagnostic --samples 20 --
 ```
 
 Exact implementation/test head `7a189e14c78a10c9d7a12cdf99d90b0c1d7b2a89` passed GitHub Actions run #459: **381 passed, 1 existing Starlette/httpx deprecation warning**. This validates synthetic diagnostic mechanics only; it is not evidence of real Exness collection completeness, cadence, latency or data-use rights. The PR remains draft/open/unmerged and no live execution is enabled.
+
+
+### MT5 capped-history recovery — 2026-12-11
+Improved `MT5IncrementalTickCollector` so potentially capped history responses are recursively split into disjoint millisecond-aligned subranges. The collector advances its cursor only after every subrange succeeds; if a range cannot be split at millisecond precision or exceeds the bounded split depth, the poll fails closed and records a failure without advancing successful state. Regression coverage verifies a multi-range response is reassembled in chronological order and an unsplittable range fails safely. Exact implementation/test head `29c0020ff57cc78d5314ebf51cc3c8f66d983ad2` passed GitHub Actions XAMI CI run #465: **381 passed, 1 existing Starlette/httpx deprecation warning**. This improves recovery from terminal response caps; it does not prove MT5 history completeness or lossless market capture. PR #40 remains draft/open/unmerged.
