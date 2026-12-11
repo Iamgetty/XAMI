@@ -540,3 +540,11 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 - Replay verifies archived payload hashes, sorts eligible observations within exact stream identities, preserves instrument and futures contract separation, fails closed on duplicate source timestamps, and reports per-stream scan high-watermarks plus receive-minus-source timestamp diagnostics (not a network-latency measurement).
 - Added `tests/test_cross_market_replay.py` for deterministic output, late archive arrivals, future/late exclusions, source separation, futures rolls, duplicate chronology, payload integrity and reopen/replay consistency.
 - Batch 2 is **in progress**, not complete. Durable consumer checkpoint/commit semantics, source-clock quality policy, session/calendar metadata, continuity-gap handling and confirmed code-head CI remain outstanding. Synthetic tests do not qualify any real data provider or rights.
+
+
+## Batch 2 replay and checkpoint validation (2026-12-11)
+- Added deterministic archive replay and persistent per-consumer/provider/feed cursors. Replay applies independent event-time and availability-time cutoffs, verifies raw payload hashes, orders eligible events per exact instrument/contract stream and fails closed on duplicate source timestamps.
+- Cursor checkpoints are monotonic, durable across process restarts, feed-scoped and compare-and-set protected. Consumers advance only after downstream state is durably committed.
+- Added regression coverage for deterministic replay, late archive arrivals, future/late exclusions, provider/instrument separation, futures roll isolation, duplicate chronology, payload tampering, archive restart, cursor durability and concurrent cursor conflicts.
+- Exact tested code head `5b166497dea39ce0636e28dbcc6c050d1fb7f617`; GitHub Actions run #542 passed: **438 passed, 1 existing Starlette/httpx deprecation warning**.
+- Batch 2 remains in progress: provider-specific session-calendar integration, source-clock quality policy, continuity-gap handling and end-to-end recovery integration remain outstanding. No real secondary provider is approved or connected.
