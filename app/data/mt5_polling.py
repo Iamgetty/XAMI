@@ -280,7 +280,7 @@ class MT5IncrementalTickCollector:
             )
         midpoint = start + timedelta(milliseconds=midpoint_offset_ms)
         left_end = midpoint - timedelta(milliseconds=1)
-        if left_end < start or midpoint > end:
+        if left_end <= start or midpoint >= end:
             raise RuntimeError("MT5 history interval cannot be safely partitioned")
 
         left = self._read_complete_history(start, left_end, depth=depth + 1)
