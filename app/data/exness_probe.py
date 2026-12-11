@@ -82,8 +82,20 @@ def run_probe(mt5: Any, *, symbol: str = "XAUUSDm", history_seconds: int = 60,
         if rows is None:
             error = getattr(mt5, "last_error", lambda: "unknown MT5 error")()
             raise RuntimeError(f"MT5 history probe failed: {error}")
+        if len(rows) > 100_000:
+            raise RuntimeError("MT5 returned more than 100000 history rows; reduce --history-seconds")
         first_msc = _field(rows[0], "time_msc") if len(rows) else None
         last_msc = _field(rows[-1], "time_msc") if len(rows) else None
+        previous_msc = None
+        for row in rows:
+            row_msc = _field(row, "time_msc")
+            if not isinstance(row_msc, Integral) or isinstance(row_msc, bool) or row_msc <= 0:
+                raise RuntimeError("MT5 history row has an invalid time_msc timestamp")
+            if row_msc < int(start.timestamp() * 1000) or row_msc > int(end.timestamp() * 1000):
+                raise RuntimeError("MT5 history row is outside the requested UTC interval")
+            if previous_msc is not None and row_msc < previous_msc:
+                raise RuntimeError("MT5 history rows are not in chronological order")
+            previous_msc = row_msc
         return {
             "status": "read_only_probe",
             "broker": "Exness MT5 (terminal-reported; account entity not inferred)",
