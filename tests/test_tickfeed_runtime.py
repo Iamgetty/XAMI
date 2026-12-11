@@ -155,6 +155,7 @@ def test_run_once_serializes_manual_and_background_poll_cycles():
         def __init__(self):
             self.guard = threading.Lock()
             self.entered = threading.Event()
+            self.second_entered = threading.Event()
             self.release = threading.Event()
             self.calls = 0
             self.active = 0
