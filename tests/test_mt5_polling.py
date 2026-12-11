@@ -127,12 +127,60 @@ def test_history_adapter_filters_ticks_outside_exact_poll_window():
     assert c.totals.successful_polls == 1
 
 
-def test_rejects_full_batch_as_potentially_truncated_without_advancing_cursor():
-    c, _ = collector([[tick(1796904009100), tick(1796904009200)]], max_ticks=2)
-    with pytest.raises(RuntimeError, match="interval may be truncated"):
-        c.poll_once(end=START + timedelta(seconds=10))
+def test_splits_capped_history_ranges_and_emits_all_rows_in_order():
+    class RangeMT5:
+        COPY_TICKS_ALL = 0
+
+        def __init__(self):
+            self.rows = [
+                tick(1796904001000),
+                tick(1796904005000),
+                tick(1796904009000),
+            ]
+            self.ranges = []
+
+        def symbol_info(self, symbol):
+            return SimpleNamespace(name=symbol)
+
+        def symbol_select(self, symbol, enabled):
+            return True
+
+        def copy_ticks_range(self, symbol, start, end, flags):
+            self.ranges.append((start, end))
+            selected = [
+                row for row in self.rows
+                if start <= datetime.fromtimestamp(row.time_msc / 1000, tz=UTC) <= end
+            ]
+            if len(selected) > 2:
+                raise RuntimeError("MT5 returned 3 ticks, exceeding max_ticks=2; request a smaller interval")
+            return selected
+
+    mt5 = RangeMT5()
+    source = MT5ReadOnlyQuoteSource(mt5, clock=lambda: START + timedelta(seconds=20))
+    times = iter([0, 10])
+    c = MT5IncrementalTickCollector(
+        source, start=START, max_ticks=2, monotonic_ns=times.__next__
+    )
+    result = c.poll_once(end=START + timedelta(seconds=10))
+
+    assert [row.source_timestamp for row in result] == [
+        datetime(2026, 12, 10, 12, 0, 1, tzinfo=UTC),
+        datetime(2026, 12, 10, 12, 0, 5, tzinfo=UTC),
+        datetime(2026, 12, 10, 12, 0, 9, tzinfo=UTC),
+    ]
+    assert len(mt5.ranges) > 1
+    assert c.totals.successful_polls == 1
+    assert c.totals.emitted_count == 3
+
+
+def test_unsplittable_capped_history_range_fails_without_advancing_cursor():
+    repeated = tick(1796904000000)
+    c, _ = collector([[repeated, repeated]], max_ticks=1)
+    with pytest.raises(RuntimeError, match="cannot be safely split"):
+        c.poll_once(end=START + timedelta(milliseconds=1))
     assert c.last_poll_end is None
     assert c.last_metrics is None
+    assert c.totals.failed_polls == 1
 
 
 def test_never_calls_trade_methods():
