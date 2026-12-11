@@ -623,3 +623,11 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 
 
 **TickFeed adapter CI validation:** Exact tested code/test head `555540ad42477228e33e398878b3897d1e3089cc` passed GitHub Actions XAMI CI run #605: **500 passed, 1 existing Starlette/httpx deprecation warning**. The first run exposed a test-fixture omission after the adapter was hardened to require explicit rights status; the test now supplies that status explicitly. No live TickFeed request was made; validation uses mocked HTTP responses.
+
+## TickFeed incremental REST collection (2026-12-11)
+- Verified current TickFeed developer guide: tick history is REST, not documented WebSocket/push delivery; per-tick UTC timestamps have millisecond precision, multiple ticks may share a millisecond, and there is no unique tick ID or sub-ms sequence.
+- Added `app/data/tickfeed_collector.py` with caller-driven overlapping history polling, exact `next_start_time` pagination, multiplicity-based overlap suppression, quiet-period cursor progression and a rolling-minute request budget (default 90/min, hard maximum 120/min).
+- Added `tests/test_tickfeed_collector.py` for pagination, same-ms distinct ticks, repeated overlap suppression and budget enforcement.
+- Added `docs/research/tickfeed-incremental-collection.md` describing provider limits and latency/continuity guarantees.
+- This collector does not run a background scheduler and its cursor/dedup ledger are not yet restart-persistent. The provider exposes no unique tick ID, so exact identical late same-ms events cannot be perfectly disambiguated.
+- No real supplier request, API credential, supplier data ingestion, deployment or live execution occurred. Synthetic test coverage is added; exact-head CI has not yet been verified.
