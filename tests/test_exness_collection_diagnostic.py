@@ -135,6 +135,9 @@ class EmptyArrayLike:
     def __bool__(self):
         raise ValueError("the truth value of an empty array is ambiguous")
 
+    def __iter__(self):
+        return iter(())
+
 
 def test_collection_diagnostic_accepts_empty_array_like_history_result():
     base = 1796904000000
