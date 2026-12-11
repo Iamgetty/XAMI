@@ -156,6 +156,7 @@ class ApprovedSourceIngestionService:
         return self.store.append(
             observation, payload=event.payload, content_type=event.content_type,
             source_event_id=event.source_event_id,
+            retention_expires_at=self.retention_deadline(grant, archived_at=ingested_at),
         )
 
     def authorize_use(
