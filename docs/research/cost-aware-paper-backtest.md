@@ -44,3 +44,20 @@ The command verifies research approval, the dataset SHA-256, provider/feed ident
 and manifest UTC coverage before streaming the CSV. It fails closed on malformed
 rows, mixed feeds or out-of-coverage timestamps. The manifest and dataset must sit
 under the manifest directory. The output is JSON and marked paper-only.
+
+## Full causal walk-forward evaluation
+
+For an approved dataset, use the integrated engine runner. It verifies the manifest
+and hash, partitions the data chronologically, warms a fresh decision engine on
+pre-test observations for each fold, applies the bid/ask-aware execution evaluator,
+and reports the reserved holdout separately.
+
+```powershell
+python -m app.evaluation.approved_walk_forward .\research\dataset\manifest.json --initial-train-size 50000 --test-size 10000 --step-size 10000 --holdout-size 20000 --purge-ticks 60 --embargo-ticks 5 --max-spread 0.50 --slippage-bps 1.0
+```
+
+Partition sizes and spread limits above are examples, not recommended calibrated
+settings. Choose them from measured feed cadence, the intended signal horizon,
+and documented broker execution costs. The report includes the exact dataset hash,
+provider/feed identity, fold boundaries, execution assumptions, fold metrics and
+separate untouched-holdout metrics. Do not tune thresholds using the holdout.
