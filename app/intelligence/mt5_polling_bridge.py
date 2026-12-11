@@ -128,40 +128,59 @@ class MT5PollingIntelligenceBridge:
         return True
 
     def poll_once(self, *, end: datetime) -> MT5IntelligencePoll:
-        quotes = self.collector.poll_once(end=end)
-        metrics = self.collector.last_metrics
-        if metrics is None:
-            raise RuntimeError("collector completed without successful poll metrics")
-        continuity_break = metrics.poll_gap is not None and metrics.poll_gap > self.collector.overlap
-        if continuity_break:
-            # The prior rolling window spans an unobserved collection interval.
-            # Discard it before evaluating recovered history; never carry a stale
-            # trend across a continuity break. The recovered overlap/history must
-            # warm a fresh engine before directional output is possible.
-            self.engine = IntegratedDecisionEngine(self.engine.config)
-            self._last_processed_timestamp = None
+        # Keep a rollback point before collection mutates its cursor/deduplication
+        # state. Engine updates are applied to a candidate engine and committed
+        # only after the entire batch has been processed successfully.
+        collector_before = self.collector.checkpoint_state()
+        prior_engine = self.engine
+        prior_cursor = self._last_processed_timestamp
+        try:
+            quotes = self.collector.poll_once(end=end)
+            metrics = self.collector.last_metrics
+            if metrics is None:
+                raise RuntimeError("collector completed without successful poll metrics")
+            continuity_break = (
+                metrics.poll_gap is not None
+                and metrics.poll_gap > self.collector.overlap
+            )
+            candidate_engine = (
+                IntegratedDecisionEngine(prior_engine.config)
+                if continuity_break
+                else IntegratedDecisionEngine(prior_engine.config)
+            )
+            candidate_cursor = None if continuity_break else prior_cursor
+            if not continuity_break:
+                candidate_engine.restore_checkpoint(prior_engine.checkpoint_state())
 
-        decisions: list[DecisionSnapshot] = []
-        skipped = 0
-        latest_skipped = None
+            decisions: list[DecisionSnapshot] = []
+            skipped = 0
+            latest_skipped = None
+            for quote in quotes:
+                if candidate_cursor is not None and quote.source_timestamp <= candidate_cursor:
+                    skipped += 1
+                    latest_skipped = quote.source_timestamp
+                    continue
+                decision = candidate_engine.update(quote.to_tick())
+                decisions.append(decision)
+                candidate_cursor = quote.source_timestamp
 
-        for quote in quotes:
-            if (
-                self._last_processed_timestamp is not None
-                and quote.source_timestamp <= self._last_processed_timestamp
-            ):
-                skipped += 1
-                latest_skipped = quote.source_timestamp
-                continue
-            decision = self.engine.update(quote.to_tick())
-            decisions.append(decision)
-            self._last_processed_timestamp = quote.source_timestamp
+        except Exception:
+            self.collector.rollback_to_checkpoint(collector_before)
+            raise
 
+        # Commit the staged engine/cursor only after every quote in the batch
+        # has been accepted. The collector's successful poll is now paired with
+        # the complete decision batch in memory.
+        self.engine = candidate_engine
+        self._last_processed_timestamp = candidate_cursor
         return MT5IntelligencePoll(
             collection=metrics,
             decisions=tuple(decisions),
             late_or_non_increasing_count=skipped,
             latest_skipped_timestamp=latest_skipped,
-            poll_gap_seconds=(metrics.poll_gap.total_seconds() if metrics.poll_gap is not None else None),
+            poll_gap_seconds=(
+                metrics.poll_gap.total_seconds()
+                if metrics.poll_gap is not None else None
+            ),
             continuity_break=continuity_break,
         )
