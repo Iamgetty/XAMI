@@ -85,9 +85,9 @@ def test_replay_keeps_provider_and_instrument_streams_separate(tmp_path):
                     market_type="spot_otc", price="2050"), b"spot-0")
     add(store, obs(1, 1.1, provider="spot-vendor", feed="spot",
                     market_type="spot_otc", price="2052"), b"spot-1")
-    add(store, obs(0, 0.1, instrument="GLD", market_type="gold_etf",
+    add(store, obs(0, 0.1, feed="etf-feed", instrument="GLD", market_type="gold_etf",
                     price="190"), b"etf-0")
-    add(store, obs(1, 1.1, instrument="GLD", market_type="gold_etf",
+    add(store, obs(1, 1.1, feed="etf-feed", instrument="GLD", market_type="gold_etf",
                     price="191"), b"etf-1")
     result = CrossMarketArchiveReplayer(store).replay(
         [ReplayStream("vendor-a", "gold"), ReplayStream("spot-vendor", "spot")],
