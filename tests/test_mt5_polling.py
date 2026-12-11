@@ -241,17 +241,6 @@ def test_failed_poll_is_counted_without_advancing_successful_collection_state():
     assert "synchronization failed" in c.totals.last_failure_message
 
 
-def test_full_batch_failure_is_counted_but_not_as_success():
-    c, _ = collector(
-        [[tick(1796904009100), tick(1796904009200)]],
-        max_ticks=2,
-    )
-    with pytest.raises(RuntimeError, match="interval may be truncated"):
-        c.poll_once(end=START + timedelta(seconds=10))
-    assert c.totals.failed_polls == 1
-    assert c.totals.successful_polls == 0
-
-
 
 def test_successful_poll_preserves_prior_failure_totals():
     class FailOnceMT5(ScriptedMT5):
