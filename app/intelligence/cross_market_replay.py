@@ -136,7 +136,7 @@ class CrossMarketArchiveReplayer:
         clock_offsets: dict[ReplayStream, list[float]] = {}
         clock_anomalies: dict[ReplayStream, list[int]] = {}
         previous_archive_times = {}
-        eligible_counts = {}
+        scanned_counts = {}
         for stream in selected:
             last_id = 0
             for stored in self.store.iter_events_after_id(
@@ -161,14 +161,14 @@ class CrossMarketArchiveReplayer:
                 clock_offsets.setdefault(clock_key, []).append(
                     (observation.received_at - observation.source_timestamp).total_seconds() * 1000.0
                 )
+                scanned_counts[source_key] = scanned_counts.get(source_key, 0) + 1
+                if scanned_counts[source_key] > max_observations_per_stream:
+                    raise ReplayIntegrityError('per-stream replay observation capacity exceeded')
                 if observation.source_timestamp > event_time:
                     future_ids.append(stored.event_id)
                 elif observation.received_at > availability_time:
                     late_ids.append(stored.event_id)
                 else:
-                    eligible_counts[source_key] = eligible_counts.get(source_key, 0) + 1
-                    if eligible_counts[source_key] > max_observations_per_stream:
-                        raise ReplayIntegrityError('per-stream replay observation capacity exceeded')
                     eligible.append(stored)
             high_watermarks.append((stream, last_id))
 
