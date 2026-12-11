@@ -56,6 +56,9 @@ Exit gate:
 External dependency: user must have access to the authenticated Exness MT5 desktop terminal for the real terminal check; never request passwords or one-time codes in chat.
 
 ### Batch 2 — Multi-market archive replay and causal synchronization
+
+**Batch 2 implementation started (2026-12-11):** Added `app/intelligence/cross_market_replay.py` and `tests/test_cross_market_replay.py`. The offline replayer reads provider/feed-scoped archive history, verifies payload hashes, applies independent event-time and availability-time cutoffs, deterministically orders eligible events within exact instrument/contract streams, fails closed on duplicate source timestamps, and emits eligible/excluded event IDs, per-stream scan high-watermarks and receive-minus-source timestamp diagnostics. The timestamp delta is explicitly not labelled network latency. Initial tests cover deterministic replay, late archive arrivals, future and late exclusion, provider/instrument isolation, futures-roll separation, duplicate chronology, payload tampering and archive reopen/replay. **Batch 2 remains in progress:** durable consumer checkpoint/commit semantics, source-clock quality policy, session/calendar metadata, continuity-gap policy and broader recovery tests still need completion. No approved real secondary source is connected; this work uses synthetic test fixtures only. CI for the new code-bearing head has not yet been confirmed.
+
 **Purpose:** turn stored observations into deterministic, restartable event-time context.
 
 Deliver:
