@@ -151,3 +151,32 @@ def test_missing_exact_event_lineage_fails_closed(tmp_path):
     )
     with pytest.raises(ValueError, match="missing exact source-event lineage"):
         CrossMarketFeatureBuilder().build(replace(replay, state_lineage=()))
+
+def test_conflicting_feeds_from_same_provider_are_not_double_counted(tmp_path):
+    store = CrossMarketEventStore(tmp_path / 'provider-conflict.sqlite')
+    add_series(store, provider='broker-a', feed='cfd-up', prices=('2000', '2002'))
+    add_series(store, provider='broker-a', feed='cfd-down', prices=('2010', '2008'))
+    add_series(store, provider='spot-b', feed='spot', market_type='spot_otc',
+               prices=('2050', '2052'))
+    features = build(store, [
+        ReplayStream('broker-a', 'cfd-up'), ReplayStream('broker-a', 'cfd-down'),
+        ReplayStream('spot-b', 'spot'),
+    ])
+    assert features.xauusd_agreement.status == 'INSUFFICIENT_INDEPENDENT_SOURCES'
+    assert features.xauusd_agreement.independent_provider_count == 1
+    assert features.xauusd_agreement.excluded_provider_count == 1
+
+
+def test_alignment_tolerances_must_be_finite_and_non_negative(tmp_path):
+    store = CrossMarketEventStore(tmp_path / 'bad-tolerance.sqlite')
+    add_series(store, provider='broker-a', feed='cfd')
+    replay = CrossMarketArchiveReplayer(store).replay(
+        [ReplayStream('broker-a', 'cfd')],
+        event_time=T0 + timedelta(seconds=10), availability_time=T0 + timedelta(seconds=10, milliseconds=200),
+        lookback=timedelta(seconds=10), max_source_age=timedelta(seconds=5),
+        max_receive_age=timedelta(seconds=5),
+    )
+    with pytest.raises(ValueError, match='finite and non-negative'):
+        CrossMarketFeatureBuilder().build(replay, max_window_start_lag_seconds=float('nan'))
+    with pytest.raises(ValueError, match='finite and non-negative'):
+        CrossMarketFeatureBuilder().build(replay, max_end_skew_seconds=-1)
