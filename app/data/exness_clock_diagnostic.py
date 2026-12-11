@@ -56,7 +56,8 @@ def run_clock_diagnostic(
             raise RuntimeError(f"MT5 could not select {symbol} in Market Watch")
 
         records: list[dict[str, Any]] = []
-        previous_source_msc: int | None = None
+        first_seen_offsets: list[float] = []
+        seen_source_timestamps: set[int] = set()
         repeated_source_timestamp_count = 0
         for index in range(samples):
             before_wall = wall()
@@ -81,11 +82,18 @@ def run_clock_diagnostic(
                 before_wall.timestamp() * 1000 + after_wall.timestamp() * 1000
             ) / 2
             offset_ms = source_msc - midpoint_epoch_ms
-            if previous_source_msc == source_msc:
+            is_new_source_timestamp = source_msc not in seen_source_timestamps
+            if is_new_source_timestamp:
+                seen_source_timestamps.add(source_msc)
+                first_seen_offsets.append(offset_ms)
+            else:
                 repeated_source_timestamp_count += 1
-            previous_source_msc = source_msc
             records.append({
                 "sample": index + 1,
+                "observation_kind": (
+                    "new_source_timestamp" if is_new_source_timestamp
+                    else "repeated_latest_tick"
+                ),
                 "source_time_msc": source_msc,
                 "source_timestamp_utc": _iso_msc(source_msc),
                 "local_before_utc": before_wall.isoformat(),
@@ -99,8 +107,7 @@ def run_clock_diagnostic(
 
         offsets = [row["source_minus_local_midpoint_ms"] for row in records]
         durations = [row["request_duration_ms"] for row in records]
-        source_values = [row["source_time_msc"] for row in records]
-        distinct = len(set(source_values))
+        distinct = len(seen_source_timestamps)
         return {
             "status": "read_only_clock_diagnostic",
             "broker_symbol": symbol,
@@ -110,11 +117,20 @@ def run_clock_diagnostic(
             "samples": records,
             "summary": {
                 "offset_definition": "source timestamp minus midpoint of local UTC request bracket",
-                "offset_min_ms": round(min(offsets), 3),
-                "offset_median_ms": round(statistics.median(offsets), 3),
-                "offset_max_ms": round(max(offsets), 3),
-                "offset_range_ms": round(max(offsets) - min(offsets), 3),
-                "first_to_last_offset_change_ms": round(offsets[-1] - offsets[0], 3),
+                "all_sample_offset_min_ms": round(min(offsets), 3),
+                "all_sample_offset_median_ms": round(statistics.median(offsets), 3),
+                "all_sample_offset_max_ms": round(max(offsets), 3),
+                "all_sample_offset_range_ms": round(max(offsets) - min(offsets), 3),
+                "first_to_last_observation_offset_change_ms": round(offsets[-1] - offsets[0], 3),
+                "first_seen_tick_offset_min_ms": round(min(first_seen_offsets), 3),
+                "first_seen_tick_offset_median_ms": round(statistics.median(first_seen_offsets), 3),
+                "first_seen_tick_offset_max_ms": round(max(first_seen_offsets), 3),
+                "first_seen_tick_offset_range_ms": round(
+                    max(first_seen_offsets) - min(first_seen_offsets), 3
+                ),
+                "first_to_last_distinct_tick_offset_change_ms": round(
+                    first_seen_offsets[-1] - first_seen_offsets[0], 3
+                ),
                 "request_duration_min_ms": round(min(durations), 3),
                 "request_duration_mean_ms": round(statistics.mean(durations), 3),
                 "request_duration_max_ms": round(max(durations), 3),
@@ -124,6 +140,8 @@ def run_clock_diagnostic(
             "interpretation": [
                 "Offset is a source-clock comparison, not one-way feed or network latency.",
                 "The half-call-duration plus one-millisecond bound is a measurement bracket, not a calibrated server-clock uncertainty.",
+                "Repeated latest-tick observations are separated from first-seen source timestamps; all-sample offset range includes tick age and must not be interpreted as clock drift.",
+                "First-seen-tick offset changes are a short-window clock comparison, not calibrated clock synchronization or one-way latency.",
                 "Repeated timestamps can mean no newer terminal tick was observed during sampling; they do not prove a feed stall.",
                 "This latest-tick polling diagnostic can miss intermediate ticks and does not establish capture completeness or event cadence.",
                 "Do not enable latency-based feed-health decisions from this output alone.",
