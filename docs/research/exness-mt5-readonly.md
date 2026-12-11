@@ -250,3 +250,11 @@ Synthetic bridge coverage now exercises two consecutive MT5 history API failures
 ## Atomic collection-to-intelligence handoff
 
 The MT5 polling bridge now snapshots the collector checkpoint before polling and stages the decision engine in a separate candidate instance. It commits the candidate engine and processed cursor only after every newly observed quote in the batch has been accepted. If downstream processing raises, the collector rolls back to its pre-poll checkpoint and the prior engine/cursor remain active, allowing a retry without silently consuming a partial batch. A synthetic regression test injects a failure on the second quote and verifies that a retry receives the full batch. This is an in-process atomicity guarantee only: it does not provide a distributed transaction with an external database or checkpoint store. Persist the combined bridge checkpoint only after downstream durable outputs have committed.
+
+
+## Exness quote-data rights and account-entity gate (2026-12-11)
+A current Exness B.V. Client Agreement (version 05 January 2026 /023) defines pricing data as information supplied to the client terminal. Part C, section 4.3 permits the client to store, display, analyze, modify, reformat and print information made available through the website or trading platform, but says publication, transmission or reproduction to a third party requires express written consent. Part E also describes terminal quotes as indicative and not necessarily directly/exclusively from one source.
+
+This is not yet a rights determination for XAMI: the user's actual contracting Exness legal entity and applicable agreement have not been verified, and a cloud-hosted XAMI archive/AI model may involve transmission or third-party processing. Before persistent research ingestion, obtain the exact agreement for the user's account and written Exness clarification covering local retention, cloud transmission/processing, model training/derived features, backtesting and any later multi-user/commercial use. Do not infer permission from the ability to read ticks through MT5.
+
+Official agreement reviewed: https://www.exness.global/cdn/media/exnessbv/exness_bv_client_agreement.pdf (Part C, section 4.3; Part E, section 2). The account's contracting entity remains unverified.
