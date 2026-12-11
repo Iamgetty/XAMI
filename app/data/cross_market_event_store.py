@@ -199,8 +199,7 @@ class CrossMarketEventStore:
                             and existing["rights_status"] == observation.rights_status
                             and existing["rights_evidence_ref"] == observation.rights_evidence_ref
                             and existing["content_type"] == content_type
-                            and existing["retention_expires_at"] == expiry
-                        )
+                            # A retry may arrive later and compute a new deadline.\n                            # Keep the original stored deadline; it is not event identity.\n                        )
                         if not same:
                             raise ValueError("source_event_id already exists with conflicting event data")
                         ids.append(int(existing["event_id"]))
