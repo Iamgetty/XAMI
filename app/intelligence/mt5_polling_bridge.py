@@ -129,6 +129,18 @@ class MT5PollingIntelligenceBridge:
 
     def poll_once(self, *, end: datetime) -> MT5IntelligencePoll:
         quotes = self.collector.poll_once(end=end)
+        metrics = self.collector.last_metrics
+        if metrics is None:
+            raise RuntimeError("collector completed without successful poll metrics")
+        continuity_break = metrics.poll_gap is not None and metrics.poll_gap > self.collector.overlap
+        if continuity_break:
+            # The prior rolling window spans an unobserved collection interval.
+            # Discard it before evaluating recovered history; never carry a stale
+            # trend across a continuity break. The recovered overlap/history must
+            # warm a fresh engine before directional output is possible.
+            self.engine = IntegratedDecisionEngine(self.engine.config)
+            self._last_processed_timestamp = None
+
         decisions: list[DecisionSnapshot] = []
         skipped = 0
         latest_skipped = None
@@ -145,14 +157,11 @@ class MT5PollingIntelligenceBridge:
             decisions.append(decision)
             self._last_processed_timestamp = quote.source_timestamp
 
-        metrics = self.collector.last_metrics
-        if metrics is None:
-            raise RuntimeError("collector completed without successful poll metrics")
         return MT5IntelligencePoll(
             collection=metrics,
             decisions=tuple(decisions),
             late_or_non_increasing_count=skipped,
             latest_skipped_timestamp=latest_skipped,
             poll_gap_seconds=(metrics.poll_gap.total_seconds() if metrics.poll_gap is not None else None),
-            continuity_break=(metrics.poll_gap is not None and metrics.poll_gap > self.collector.overlap),
+            continuity_break=continuity_break,
         )
