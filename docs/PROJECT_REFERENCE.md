@@ -583,3 +583,12 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 - **Important limitation:** this registry calculates the approved retention deadline but does not yet enforce expiry deletion in the raw-event archive. Do not ingest supplier data with a retention limit until retention enforcement is implemented and tested.
 - The next supplier-onboarding step is to encode each named supplier's approved feed/instrument/purpose scope, then implement its concrete adapter from the supplier's API documentation and validate an authorized sample. No provider names, endpoints or schemas are assumed.
 - Current implementation is staging-branch code only. No staging deployment, production deployment, supplier account, purchase, API credential, live MT5 order route or account mutation has occurred.
+
+### Supplier-retention enforcement and CI checkpoint (2026-12-11)
+- Extended `CrossMarketEventStore` with per-event `retention_expires_at`, schema migration for existing staging databases, and `purge_expired(as_of=...)`.
+- Expired payload deletion is permitted only through the audited purge path. Each deletion records immutable metadata (event ID, provider/feed/instrument/market type, payload hash, expiry and purge time); the original payload is removed. Unexpired rows remain immutable.
+- `ApprovedSourceIngestionService.archive` now applies the grant's explicit retention deadline. An idempotent provider-event retry does not extend the original deadline.
+- Exact tested code head `8c89f776e91f96534bdd39288c1762c57970036a`; GitHub Actions run #590 passed: **484 passed, 1 existing Starlette/httpx deprecation warning**.
+- This is staging-branch code; supplier grants are not yet populated, no provider adapter has been connected, and no real supplier data has been ingested.
+
+**Stage 1 is still open.** Supplier approval has been reported by the user, so the remaining Batch 3 work is now to encode each named supplier's exact feed/instrument/purpose grant and implement/test its concrete adapter against an authorized sample. Batch 2's durable incremental consumer checkpoint/commit path and real source-clock qualification also remain. Batch 1 still needs the authenticated Exness desktop continuity/history qualification and exact current contract check. Batch 4 still needs the remaining futures/ETF/macro features and real-data ablation/out-of-sample validation.
