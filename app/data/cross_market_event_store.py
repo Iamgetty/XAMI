@@ -133,70 +133,92 @@ class CrossMarketEventStore:
         source_event_id: str | None = None,
         retention_expires_at: datetime | None = None,
     ) -> int:
-        """Persist approved normalized metadata and the exact original payload bytes."""
-        if not isinstance(observation, GoldMarketObservation):
-            raise TypeError("observation must be a GoldMarketObservation")
-        if not isinstance(payload, bytes):
-            raise TypeError("payload must be original bytes; do not re-serialize parsed data")
-        if not payload:
-            raise ValueError("payload must not be empty")
-        if len(payload) > self.max_payload_bytes:
-            raise ValueError("payload exceeds configured max_payload_bytes")
-        if not isinstance(content_type, str) or not content_type.strip():
-            raise ValueError("content_type is required")
-        if source_event_id is not None and (
-            not isinstance(source_event_id, str) or not source_event_id.strip()
-        ):
-            raise ValueError("source_event_id must be non-empty when supplied")
+        """Persist one event using the same atomic batch implementation."""
+        return self.append_many(({
+            "observation": observation, "payload": payload, "content_type": content_type,
+            "source_event_id": source_event_id, "retention_expires_at": retention_expires_at,
+        },))[0]
 
-        source_time = _utc_iso(observation.source_timestamp, "source_timestamp")
-        received = _utc_iso(observation.received_at, "received_at")
-        retention_expiry = _utc_iso(retention_expires_at, "retention_expires_at") if retention_expires_at is not None else None
-        contract_month = observation.contract_month or ""
-        bid, ask = str(observation.bid), str(observation.ask)
-        digest = hashlib.sha256(payload).hexdigest()
+    def append_many(self, events) -> tuple[int, ...]:
+        """Validate and append a complete batch in one SQLite transaction.
 
-        with self._connect() as db:
-            if source_event_id is not None:
-                existing = db.execute("""
-                    SELECT * FROM cross_market_raw_events
-                    WHERE provider=? AND feed_id=? AND instrument=? AND market_type=?
-                      AND contract_month=? AND source_event_id=?
-                """, (
-                    observation.provider, observation.feed_id, observation.instrument,
-                    observation.market_type, contract_month, source_event_id,
-                )).fetchone()
-                if existing is not None:
-                    same = (
-                        existing["payload_sha256"] == digest
-                        and existing["source_timestamp"] == source_time
-                        and existing["received_at"] == received
-                        and existing["bid"] == bid and existing["ask"] == ask
-                        and existing["currency"] == observation.currency
-                        and existing["quote_unit"] == observation.quote_unit
-                        and existing["rights_status"] == observation.rights_status
-                        and existing["rights_evidence_ref"] == observation.rights_evidence_ref
-                        and existing["content_type"] == content_type
-                    )
-                    if not same:
-                        raise ValueError("source_event_id already exists with conflicting event data")
-                    return int(existing["event_id"])
-
-            cursor = db.execute("""
-                INSERT INTO cross_market_raw_events (
-                    provider, feed_id, instrument, market_type, contract_month,
-                    source_timestamp, received_at, bid, ask, currency, quote_unit,
-                    content_type, payload, payload_sha256, source_event_id,
-                    rights_status, rights_evidence_ref, retention_expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                observation.provider, observation.feed_id, observation.instrument,
-                observation.market_type, contract_month, source_time, received,
-                bid, ask, observation.currency, observation.quote_unit, content_type,
-                sqlite3.Binary(payload), digest, source_event_id,
-                observation.rights_status, observation.rights_evidence_ref, retention_expiry,
+        Any invalid event, conflicting provider ID, or database error rolls back
+        every insert in the batch. Events without provider IDs remain distinct.
+        """
+        prepared = []
+        for item in events:
+            if not isinstance(item, dict):
+                raise TypeError("each event must be a mapping")
+            observation = item.get("observation")
+            payload = item.get("payload")
+            content_type = item.get("content_type", "application/octet-stream")
+            source_event_id = item.get("source_event_id")
+            retention_expires_at = item.get("retention_expires_at")
+            if not isinstance(observation, GoldMarketObservation):
+                raise TypeError("observation must be a GoldMarketObservation")
+            if not isinstance(payload, bytes):
+                raise TypeError("payload must be original bytes; do not re-serialize parsed data")
+            if not payload:
+                raise ValueError("payload must not be empty")
+            if len(payload) > self.max_payload_bytes:
+                raise ValueError("payload exceeds configured max_payload_bytes")
+            if not isinstance(content_type, str) or not content_type.strip():
+                raise ValueError("content_type is required")
+            if source_event_id is not None and (
+                not isinstance(source_event_id, str) or not source_event_id.strip()
+            ):
+                raise ValueError("source_event_id must be non-empty when supplied")
+            source_time = _utc_iso(observation.source_timestamp, "source_timestamp")
+            received = _utc_iso(observation.received_at, "received_at")
+            expiry = _utc_iso(retention_expires_at, "retention_expires_at") if retention_expires_at is not None else None
+            prepared.append((
+                observation, payload, content_type, source_event_id, expiry,
+                source_time, received, observation.contract_month or "",
+                str(observation.bid), str(observation.ask), hashlib.sha256(payload).hexdigest(),
             ))
-            return int(cursor.lastrowid)
+
+        ids = []
+        with self._connect() as db:
+            for (observation, payload, content_type, source_event_id, expiry,
+                 source_time, received, contract_month, bid, ask, digest) in prepared:
+                if source_event_id is not None:
+                    existing = db.execute("""
+                        SELECT * FROM cross_market_raw_events
+                        WHERE provider=? AND feed_id=? AND instrument=? AND market_type=?
+                          AND contract_month=? AND source_event_id=?
+                    """, (observation.provider, observation.feed_id, observation.instrument,
+                          observation.market_type, contract_month, source_event_id)).fetchone()
+                    if existing is not None:
+                        same = (
+                            existing["payload_sha256"] == digest
+                            and existing["source_timestamp"] == source_time
+                            and existing["received_at"] == received
+                            and existing["bid"] == bid and existing["ask"] == ask
+                            and existing["currency"] == observation.currency
+                            and existing["quote_unit"] == observation.quote_unit
+                            and existing["rights_status"] == observation.rights_status
+                            and existing["rights_evidence_ref"] == observation.rights_evidence_ref
+                            and existing["content_type"] == content_type
+                            and existing["retention_expires_at"] == expiry
+                        )
+                        if not same:
+                            raise ValueError("source_event_id already exists with conflicting event data")
+                        ids.append(int(existing["event_id"]))
+                        continue
+                cursor = db.execute("""
+                    INSERT INTO cross_market_raw_events (
+                        provider, feed_id, instrument, market_type, contract_month,
+                        source_timestamp, received_at, bid, ask, currency, quote_unit,
+                        content_type, payload, payload_sha256, source_event_id,
+                        rights_status, rights_evidence_ref, retention_expires_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, (observation.provider, observation.feed_id, observation.instrument,
+                      observation.market_type, contract_month, source_time, received,
+                      bid, ask, observation.currency, observation.quote_unit, content_type,
+                      sqlite3.Binary(payload), digest, source_event_id,
+                      observation.rights_status, observation.rights_evidence_ref, expiry))
+                ids.append(int(cursor.lastrowid))
+        return tuple(ids)
 
     @staticmethod
     def _decode(row: sqlite3.Row) -> StoredCrossMarketEvent:
