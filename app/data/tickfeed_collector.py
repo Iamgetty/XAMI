@@ -52,8 +52,8 @@ class TickFeedIncrementalCollector:
         max_requests_per_minute: int = 90,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        if not isinstance(adapter, TickFeedRESTAdapter):
-            raise TypeError("adapter must be a TickFeedRESTAdapter")
+        if not callable(getattr(adapter, "fetch_tick_page", None)):
+            raise TypeError("adapter must provide fetch_tick_page")
         self._validate_time(start_time, "start_time")
         if overlap < timedelta(milliseconds=1):
             raise ValueError("overlap must be at least one millisecond")
