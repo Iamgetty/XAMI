@@ -141,3 +141,10 @@ Investigate a second XAUUSD bid/ask provider independently. A candidate is not a
 Added `python -m app.data.exness_probe --history-seconds 60` as a one-shot diagnostic for the user's Windows machine with MT5 already open and authenticated. It is intentionally restricted to the exact `XAUUSDm` symbol, calls MT5 initialization without login arguments, verifies terminal connectivity, reads the terminal-reported contract fields, one latest bid/ask quote and a bounded recent history count/coverage summary, then shuts down the Python bridge. It does not call account_info, expose account identifiers, write files, start a background collector or call any trading method. Output is stdout JSON only.
 
 The terminal-reported specification is evidence to inspect, not automatically an independently verified broker contract. Compare it with the applicable Exness specification before constructing `MT5InstrumentSpecification`. A 60-second history count is a small connectivity/history probe, not a completeness or cadence guarantee. Data-use rights remain a separate gate. Synthetic probe tests are in `tests/test_exness_probe.py`.
+
+
+## Exact millisecond range filtering in the shared adapter
+
+The shared `MT5ReadOnlyQuoteSource.read_history` now validates chronological order across every returned terminal row, then filters boundary-second spill records against the exact timezone-aware millisecond start/end requested by the caller. This makes the behavior consistent with the one-shot probe and prevents the incremental collector from treating harmless MT5 second-precision boundary spill as an invalid feed. The returned-row ceiling is still checked before filtering because the terminal has already materialized the response. Synthetic regression coverage includes rows immediately before, exactly at, and immediately after both requested boundaries.
+
+This is a correctness guard, not a completeness guarantee. It cannot recover events the terminal did not return or prove lossless collection.
