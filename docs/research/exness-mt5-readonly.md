@@ -170,3 +170,10 @@ This offset has the opposite sign from the immediately preceding sample, where s
 The sample count (166 returned rows in this one minute) is not evidence of complete capture, stable event rate, or millisecond delivery. Historical query completion time remains distinct from original event receive time. The probe wrote no files and called no account mutation or trading methods. No research retention or downstream data-use rights are inferred.
 
 Next: confirm Windows automatic time synchronization has actually completed, then collect several repeated observations over a longer bounded session and assess source/local offset stability, query duration, source-time gaps, duplicates and poll overlap. Keep persistent research ingestion and latency-based health classification gated on verified clock alignment and written Exness permission for research/model development and retention.
+
+
+## User confirmation of Windows clock accuracy — 2026-12-11
+
+The user confirms Windows system time is accurate and that they synchronized it before the latest probe. Do not keep asking them to resynchronize Windows or assume the PC clock is the cause. The two probe samples still show a large change in source-minus-observation offset (approximately +1.022 s, then -0.624 s). This points to an unresolved difference in MT5 tick timestamp versus local observation semantics, terminal/server clock behavior, or observation timing; the current one-shot probe cannot distinguish these causes. Neither offset is a validated one-way feed-latency measurement.
+
+Next engineering step: add a bounded, read-only clock-diagnostics mode that samples the latest tick repeatedly, brackets each MT5 call with local UTC wall-clock and monotonic timestamps, records call duration and source-time offset, and summarizes offset range/drift without writing files or invoking account/trading methods. Keep this separate from historical batch query completion time. Use it to distinguish local clock jumps from changing source-timestamp offset and MT5 call delay. Do not enable latency-based feed-health rules until this diagnostic has been reviewed and the timestamp semantics are understood.
