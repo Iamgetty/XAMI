@@ -298,7 +298,7 @@ class CrossMarketEventStore:
             cursor = db.execute("""
                 SELECT * FROM cross_market_raw_events
                 WHERE provider=? AND feed_id=? AND source_timestamp>=? AND source_timestamp<=?
-                ORDER BY source_timestamp ASC, event_id ASC
+                ORDER BY event_id ASC
             """, (provider, feed_id, start_iso, end_iso))
             while rows := cursor.fetchmany(batch_size):
                 for row in rows:
