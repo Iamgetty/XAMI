@@ -631,3 +631,10 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 - Added `docs/research/tickfeed-incremental-collection.md` describing provider limits and latency/continuity guarantees.
 - This collector does not run a background scheduler and its cursor/dedup ledger are not yet restart-persistent. The provider exposes no unique tick ID, so exact identical late same-ms events cannot be perfectly disambiguated.
 - No real supplier request, API credential, supplier data ingestion, deployment or live execution occurred. Synthetic test coverage is added; exact-head CI has not yet been verified.
+
+## TickFeed durable collector recovery (2026-12-11)
+- Added `app/data/tickfeed_checkpoint.py`, a SQLite checkpoint keyed by exact provider/feed/instrument, persisting source-time cursor, overlap-signature multiplicities and rolling-minute request reservations.
+- Extended `app/data/tickfeed_collector.py` with optional checkpoint recovery and explicit `acknowledge_archived(result)`. With checkpointing enabled, the next poll is blocked until the caller archives every event in the pending result and acknowledges it. Request reservations are persisted before outbound requests so a restart does not reset the rolling-minute budget.
+- Added `tests/test_tickfeed_checkpoint.py` for restart overlap recovery, no cursor advancement before acknowledgement and persisted request-budget enforcement.
+- Delivery is at-least-once, not exactly-once: a crash after archival but before checkpoint acknowledgement may cause overlap events to be archived again. TickFeed does not provide unique tick IDs, so perfect identity for identical same-ms ticks is unavailable. Caller must acknowledge only after all returned events pass the approved-source archive path.
+- The collector still has no scheduler, no configured supplier credentials and no real TickFeed collection. Exact CI for the latest checkpoint and request-budget changes is pending verification.
