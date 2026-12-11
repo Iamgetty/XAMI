@@ -382,3 +382,6 @@ Feed-health latency classification now requires an explicit provider-source cloc
 - This remains a diagnostic over terminal-returned observations only. It cannot establish that a tick was missed, that the market was inactive, or that capture was complete.
 - Added a synthetic regression test for a 1.4-second gap spanning two overlapping polls. Exact-head CI must pass before treating this change as validated.
 - No live terminal, account credentials, persistence of market observations, order methods or deployment are involved.
+
+### Breakout rejection recovery
+Fixed a state-machine lockout: `REJECTED_UP` / `REJECTED_DOWN` previously persisted indefinitely when no new breakout was pending, causing the integrated engine to remain at `NO_TRADE` forever after one failed attempt. Rejection is now a one-observation diagnostic; the next quote clears it and is evaluated against the rolling prior range. Any fresh breakout still requires the existing candidate and acceptance sequence. Added a deterministic regression test. Synthetic mechanics only; no real-data performance claim.
