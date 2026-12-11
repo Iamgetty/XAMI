@@ -456,3 +456,11 @@ Synthetic bridge coverage now exercises two consecutive MT5 history API failures
 ## Atomic collection-to-intelligence handoff
 
 The MT5 polling bridge now snapshots the collector checkpoint before polling and stages the decision engine in a separate candidate instance. It commits the candidate engine and processed cursor only after every newly observed quote in the batch has been accepted. If downstream processing raises, the collector rolls back to its pre-poll checkpoint and the prior engine/cursor remain active, allowing a retry without silently consuming a partial batch. A synthetic regression test injects a failure on the second quote and verifies that a retry receives the full batch. This is an in-process atomicity guarantee only: it does not provide a distributed transaction with an external database or checkpoint store. Persist the combined bridge checkpoint only after downstream durable outputs have committed.
+
+
+## Cost-aware decision evaluation follow-up — 2026-12-11
+- Added `app/intelligence/cost_aware_backtest.py`: causal BUY/SELL decisions are filled no earlier than the next quote; BUY enters at ask/exits at bid and SELL enters at bid/exits at ask. Commission, slippage and per-observation financing assumptions are included; incomplete final positions are excluded rather than force-closed.
+- Added a rights-gated CSV entry point. It requires a research-approved provenance manifest, verifies SHA-256, provider/feed identity and UTC coverage, and fails closed on malformed rows.
+- Added `evaluate_engine_walk_forward` and `evaluate_engine_untouched_holdout` to connect the integrated decision engine to the existing bid/ask-aware cost evaluator. Each fold receives a fresh engine warmed only on quotes before its test window; signal targets are changed only when the action changes so evaluator latency is not perpetually reset.
+- Exact PR head `2477370e11dc6f7de5e65a672379460376349625` passed GitHub Actions run #48798027795: **397 passed, 1 existing Starlette/httpx deprecation warning**.
+- These are evaluation mechanics, not a profitability result. No research-approved real XAUUSD dataset is currently connected; the Exness observations and TickFeed candidate are not approved for retention/model research. No live feed, real-money order routing, merge or deployment is enabled.
