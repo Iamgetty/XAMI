@@ -213,3 +213,18 @@ This diagnostic therefore narrows the earlier ambiguity but does not validate on
 Refined `app.data.exness_clock_diagnostic` to classify each sample as either `new_source_timestamp` (first observation of that source millisecond timestamp) or `repeated_latest_tick`. The summary now reports all-sample offset statistics separately from first-seen-tick offset statistics, including the first-to-last offset change across distinct ticks. Legacy `offset_*` summary keys remain as aliases for all-sample statistics for compatibility; new consumers should use the explicitly named `all_sample_offset_*` and `first_seen_tick_offset_*` fields.
 
 This prevents repeated reads of one unchanged latest tick from being mistaken for source-clock drift. All-sample offsets still reflect both clock relationship and tick age. First-seen-tick offsets are a better short-window comparison, but remain uncalibrated and cannot establish one-way latency or a durable clock offset. A latest-tick polling diagnostic can still miss intermediate ticks. Added a deterministic regression test with alternating new/repeated timestamps; no terminal access, persistence, account APIs or trading methods are used by the tests.
+
+
+## Bounded overlapping-history collection diagnostic
+
+Added `app/data/exness_collection_diagnostic.py`, a bounded stdout-only diagnostic for the authenticated MT5 terminal. It repeatedly reads the latest `XAUUSDm` tick and queries `COPY_TICKS_ALL` history with a configurable overlap (defaults: 20 polls, 1-second interval, 5-second overlap). It reports fetched rows, newly observed rows, overlap-suppressed rows, late arrivals visible inside the overlap, out-of-window boundary rows, distinct source timestamps, largest observed timestamp gap and query durations.
+
+The diagnostic is restricted to the exact broker symbol `XAUUSDm`, verifies terminal connectivity and symbol identity, bounds poll count/interval/overlap and per-query row count, checks chronological order and quote validity, and always shuts down the MT5 Python bridge in a `finally` block. It writes no files, retains no tick history, reads no account identifiers and invokes no account mutation or trading methods.
+
+Run on the Windows machine with the authenticated MT5 terminal open:
+
+```powershell
+C:\Python313\python.exe -m app.data.exness_collection_diagnostic --samples 20 --interval-ms 1000 --overlap-seconds 5
+```
+
+Interpretation limits: this measures only what the terminal history API returned during this short sample. It cannot prove complete tick capture, event cadence, original receive latency, upstream sequence continuity or rights to retain/use observations. Late arrivals beyond the configured overlap are not detectable. Timestamp/bid/ask multiplicity is used for overlap suppression because the exposed terminal records have no unique event ID. The largest observed gap is diagnostic, not proof of missing events or market inactivity. The diagnostic is for a future user-run terminal validation; no real collection was performed by adding this code.
