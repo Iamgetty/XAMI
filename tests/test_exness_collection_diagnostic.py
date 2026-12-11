@@ -143,7 +143,7 @@ def test_collection_diagnostic_accepts_empty_array_like_history_result():
     base = 1796904000000
     mt5 = FakeMT5(
         responses=[EmptyArrayLike()],
-        latest=[tick(base + 100), tick(base + 100)],
+        latest=[tick(base + 100), tick(base + 100), tick(base + 100)],
     )
     result = run_collection_diagnostic(
         mt5, samples=2, interval_ms=100, overlap_seconds=5,
