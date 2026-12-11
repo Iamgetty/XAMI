@@ -48,3 +48,10 @@ Synthetic unit tests are in `tests/test_tickfeed_collector.py`. They cover provi
 The collector accepts `checkpoint_store=TickFeedCheckpointStore(path)`. When enabled, a poll result remains pending until the caller has successfully archived all of its returned events and calls `collector.acknowledge_archived(result)`. A second poll is blocked while a result is pending. Each outbound request reservation is persisted before the HTTP request, so process restarts do not reset the rolling-minute budget.
 
 This is deliberately at-least-once, not exactly-once. If the process crashes after archive writes but before checkpoint acknowledgement, the prior cursor is recovered and overlap may be archived again. If archival fails, do not acknowledge; retry the same `collector.pending_result` before polling again. TickFeed supplies no unique event ID, so perfect duplicate identity cannot be established for identical same-millisecond ticks. The caller must not acknowledge until every event has passed the approved-source ingestion/archive path.
+
+
+## Rights-gated archive pipeline
+
+`app/data/tickfeed_archive_pipeline.py` connects the collector to `ApprovedSourceIngestionService`. It requires a collector with a durable checkpoint store, reuses an unacknowledged pending result after an archive failure, archives each event through the exact provider/feed/instrument/purpose grant, and acknowledges the checkpoint only after every returned event is accepted.
+
+This does not make the event inserts and checkpoint write one atomic database transaction. If a multi-event batch partially archives and then fails, retry can create duplicate archive rows for events already inserted. The behavior is explicitly at-least-once; downstream replay/feature construction must be able to detect/reconcile duplicate observations. No event is silently skipped by advancing the cursor on a failed archive.
