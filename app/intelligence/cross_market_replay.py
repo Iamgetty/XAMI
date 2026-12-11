@@ -206,7 +206,6 @@ class CrossMarketArchiveReplayer:
         )
 
         state_lineage = []
-        window_start_by_state = {}
         for state in states:
             key = (state.provider, state.feed_id, state.instrument, state.market_type, state.contract_month)
             if state.observed_at is None:
