@@ -73,8 +73,11 @@ def run_probe(mt5: Any, *, symbol: str = "XAUUSDm", history_seconds: int = 60,
             raise ValueError("now must be timezone-aware")
         received_at = received_at.astimezone(timezone.utc)
 
-        end = received_at
-        start = end - timedelta(seconds=history_seconds)
+        # MT5 history timestamps use the broker's quote clock. The local PC
+        # clock can be skewed from that clock, so anchor the history request
+        # and validation to the latest tick's source timestamp, not received_at.
+        history_end = datetime.fromtimestamp(int(source_msc) / 1000, tz=timezone.utc)
+        start = history_end - timedelta(seconds=history_seconds)
         flags = getattr(mt5, "COPY_TICKS_ALL", None)
         if flags is None:
             raise RuntimeError("MT5 bridge does not expose COPY_TICKS_ALL")
@@ -91,7 +94,7 @@ def run_probe(mt5: Any, *, symbol: str = "XAUUSDm", history_seconds: int = 60,
             row_msc = _field(row, "time_msc")
             if not isinstance(row_msc, Integral) or isinstance(row_msc, bool) or row_msc <= 0:
                 raise RuntimeError("MT5 history row has an invalid time_msc timestamp")
-            if row_msc < int(start.timestamp() * 1000) or row_msc > int(end.timestamp() * 1000):
+            if row_msc < int(start.timestamp() * 1000) or row_msc > int(source_msc):
                 raise RuntimeError("MT5 history row is outside the requested UTC interval")
             if previous_msc is not None and row_msc < previous_msc:
                 raise RuntimeError("MT5 history rows are not in chronological order")
@@ -113,7 +116,7 @@ def run_probe(mt5: Any, *, symbol: str = "XAUUSDm", history_seconds: int = 60,
             },
             "history_probe": {
                 "requested_start_utc": start.isoformat(),
-                "requested_end_utc": end.isoformat(),
+                "requested_end_utc": history_end.isoformat(),
                 "returned_tick_count": len(rows),
                 "first_source_timestamp_utc": _iso_msc(first_msc),
                 "last_source_timestamp_utc": _iso_msc(last_msc),
