@@ -329,3 +329,13 @@ The causal behaviour engine now persists its rolling XAUUSD window, feed/cursor 
 
 
 **Causal breakout integration validation:** Exact application/test head `b6502bc267ff7f1880ac589252490f05be2cfe88` passed GitHub Actions XAMI CI run #382: **346 passed, 1 existing warning**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48673116807. This confirms synthetic test mechanics only; no licensed live XAUUSD data has been evaluated and no profitability claim is made.
+
+
+## 2026-12-11 — User authorization for real-data onboarding
+The user authorized Exness MT5 as XAMI's first real-data source and a parallel investigation of a separately licensed secondary XAUUSD provider. Authorization is strictly read-only: market-data access, technical validation and research ingestion only. It does not authorize account changes, credentials in chat, order placement/modification/cancellation, live trading or deployment.
+
+The user's exact Exness MT5 broker symbol is `XAUUSDm`; canonical research identity remains `XAUUSD`. The existing adapter requires an explicit operator-verified `MT5InstrumentSpecification` and validates it against terminal metadata before reading. Actual account contract values remain unverified. User authorization does not establish Exness data-use rights. Before strategy research ingestion, confirm written/account-specific rights for model development, historical retention, derived features, backtesting and any commercial use. Then run a short read-only sample and measure actual timestamps, cadence, gaps, duplicates, history availability and failures.
+
+No real Exness observations were acquired during this documentation update because an authenticated desktop terminal was not available. No credentials, order methods, background collector, live execution or deployment were enabled. Do not repeatedly prompt the user to run the desktop inspection; continue code/research work until they are ready. See `docs/research/exness-mt5-readonly.md` for the detailed onboarding gates.
+
+Secondary-source candidates remain unapproved until exact XAUUSD bid/ask coverage, jurisdiction/entitlement, source timestamps, history, retention, derived-use and automated research rights are evidenced in writing. Do not substitute futures or CFDs without explicit labelling and approval.
