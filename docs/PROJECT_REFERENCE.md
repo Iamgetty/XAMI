@@ -4,12 +4,13 @@
 
 **Repository:** https://github.com/Iamgetty/XAMI  
 **Project name:** XAMI  
-**Instrument scope:** XAUUSD (gold priced in US dollars) only  
+**Execution instrument:** XAUUSD only (initial Exness MT5 broker symbol `XAUUSDm`).  
+**Intelligence universe:** XAUUSD CFDs across approved providers, spot gold, gold futures, gold ETFs and relevant cross-market/macro drivers; each instrument/feed remains separately identified and rights-gated.  
 **Document status:** Living project charter and continuity record  
 **Last updated:** 2026-12-11
 
 ## 1. Original vision
-Build XAMI as an advanced market-intelligence system for understanding and responding to movements in XAUUSD. Study price movement, distinguish continuation from false moves and reversals, and abstain when evidence is weak. Follow supported upward/downward movement and support short-duration and longer-term trend-following research. Zero losses cannot be guaranteed; design for risk control, uncertainty detection, abstention and out-of-sample evidence.
+Build XAMI as an autonomous, continuously learning gold-market intelligence and trading system. Its execution focus is XAUUSD, initially through Exness MT5 XAUUSDm; its intelligence must extend beyond one broker/feed to relevant gold CFDs, spot gold, COMEX gold futures, gold ETFs and cross-market drivers. Correlate these sources without treating their prices, sessions, liquidity or contract structures as interchangeable. Study price movement, continuation, false moves, reversals and multi-market context; independently decide BUY, SELL or NO_TRADE; calculate risk; and ultimately execute and manage trades autonomously after the required validation and explicit live-trading authorization. Zero losses cannot be guaranteed; design for risk control, uncertainty detection, abstention, continuous evaluation and rollback.
 
 ## 2. Non-negotiable scope
 1. XAUUSD only unless explicitly changed.
@@ -19,21 +20,21 @@ Build XAMI as an advanced market-intelligence system for understanding and respo
 5. No broker connection, credentials, live orders or production execution without explicit approval and safety review.
 6. Never fabricate data, results, profitability, fills or tests.
 7. No martingale, grid recovery, uncontrolled averaging down or automatic risk escalation.
-8. Preserve provider identity; one broker feed is not the global OTC gold market and tick count is not global traded volume.
+8. Preserve provider, instrument and market-type identity; one broker feed is not the global OTC gold market and tick count is not global traded volume. Gold CFDs, spot, futures and ETFs are distinct instruments, not interchangeable quotes.
 9. Record implementation, research, failures and limitations in GitHub.
 10. No silent changes to scope, risk policy or execution permissions.
 
 ## 3. Market intelligence research
-Study regimes, direction, persistence, momentum, acceleration, trend structure, breakouts, acceptance/rejection, false breakouts, reversal risk, multi-horizon context, feed quality, execution reality and uncertainty. Claims such as liquidity sweeps or institutional manipulation require suitable order-flow/venue evidence; ordinary quote ticks alone do not prove them.
+Study regimes, direction, persistence, momentum, acceleration, trend structure, breakouts, acceptance/rejection, false breakouts, reversal risk, multi-horizon context, feed quality, execution reality and uncertainty. Extend intelligence across independently identified gold CFDs from multiple brokers, spot/OTC XAUUSD, COMEX GC/MGC futures, gold ETFs (for example GLD/IAU), and relevant drivers such as DXY, US Treasury yields/real yields, silver and macroeconomic/geopolitical events. Align observations by event time and session; normalize units, currencies, contract multipliers, futures rolls, ETF trading hours and CFD specifications before computing relationships. Never merge raw prices into a fictitious consolidated gold tape. Claims such as liquidity sweeps or institutional manipulation require suitable order-flow/venue evidence; ordinary quote ticks alone do not prove them.
 
 ## 4. Data and research integrity
-Use timestamped bid/ask quotes with provider metadata at the finest precision supplied (millisecond or finer where available); preserve each event before normalization; isolate feeds; enforce chronology; flag duplicates, gaps, jumps, crossed quotes and abnormal spreads without silently rewriting source data. Use licensed data with documented provenance and coverage. Use chronological partitions, walk-forward and untouched holdout. Prevent look-ahead leakage. Keep offline future labels separate from causal live features. Distinguish spot XAUUSD from gold futures.
+Use timestamped, rights-approved observations with provider, feed, instrument, market type, venue/broker, units, currency and session metadata at the finest precision supplied; preserve source events before normalization; isolate feeds; enforce chronology; flag duplicates, gaps, jumps, crossed quotes and abnormal spreads without silently rewriting source data. Use licensed data with documented provenance and coverage. Use chronological partitions, walk-forward and untouched holdout. Prevent look-ahead leakage. Keep offline future labels separate from causal live features. Distinguish spot XAUUSD from CFDs, futures and ETFs.
 
 ## 5. Evaluation standard
 Evaluate net expectancy after costs, drawdown and duration, adverse/favourable excursion, loss tails/streaks, profit factor, turnover, exposure, trade frequency, spread/slippage sensitivity, latency, stale/rejected/partial fills, regime/session splits, sample sizes/uncertainty, baselines, ablations, walk-forward and untouched holdout. Win rate alone is insufficient.
 
 ## 6. Safety architecture
-Risk veto can block any action. Missing, stale, invalid or conflicting data fails closed. Define exposure, sizing, daily-loss, drawdown and kill-switch limits before execution-capable work. Separate signal, risk, order construction, execution and reconciliation. Keep secrets out of source/logs. No live execution without explicit approval and independent review.
+Risk veto can block any action. Missing, stale, invalid or conflicting data fails closed. Define exposure, sizing, daily-loss, drawdown and kill-switch limits before execution-capable work. Separate signal, risk, order construction, execution and reconciliation. Keep secrets out of source/logs. The intended end state is autonomous trade execution and position management; current research/paper components do not constitute live execution. No live execution without explicit approval and independent review. Continuous learning must use versioned candidate models, shadow evaluation, drift monitoring, promotion gates and immediate rollback; never let unvalidated updates silently replace the active decision model.
 
 ## 7. Architecture
 - `app/`: API, market contracts, state baseline, risk veto and paper decision log.
@@ -473,3 +474,40 @@ The MT5 polling bridge now snapshots the collector checkpoint before polling and
 - Command documented in `docs/research/cost-aware-paper-backtest.md`. Example partition sizes are illustrative and must be selected from measured cadence and intended horizons.
 - Exact PR head `d1869c2850b3d73d1a87e7013f4c2f91adbdbde5` passed CI run #48800811362: **400 passed, 1 existing Starlette/httpx deprecation warning**.
 - No real dataset has been approved or run. Synthetic fixtures validate the runner only. No strategy performance conclusion, deployment, merge or live order routing is implied.
+
+
+## 9. Autonomous trading and continuous multi-market learning — 2026-12-11
+
+### Product outcome
+XAMI's end goal is not a signal-only dashboard. It is an autonomous XAUUSD trading system that observes the wider gold ecosystem, forms its own BUY/SELL/NO_TRADE decisions, sizes and risk-checks positions, executes through the authorized XAUUSD broker connection, manages open positions and reconciles broker state. The first execution target remains the user's Exness MT5 account and exact Market Watch symbol `XAUUSDm`; the canonical internal execution instrument remains `XAUUSD`.
+
+### Intelligence universe
+The intelligence layer is broader than the execution instrument and should progressively cover:
+- Broker-specific gold CFDs (XAUUSD and clearly identified broker suffix variants) from more than one approved provider.
+- Spot gold / OTC XAUUSD feeds, kept provider-specific.
+- COMEX gold futures (GC/MGC), including contract month, expiry/roll and futures-session metadata.
+- Gold ETFs such as GLD and IAU, with their exchange sessions and fund-specific characteristics.
+- Related drivers including DXY, US Treasury yields and real yields, silver/other precious metals, and relevant macroeconomic or geopolitical event data.
+
+These sources are corroborating/context inputs, not substitutes for the XAUUSD execution quote. Preserve native units, quote conventions, currency, contract multiplier, trading calendar, session, provider identity, timestamp semantics and rights. Normalize and time-align before cross-market feature calculation. Never describe a collection of broker CFDs as a consolidated global OTC tape, infer global volume from quote counts, or treat futures/ETF prices as spot prices.
+
+### Live learning and continuous improvement
+- Update causal features, market-state estimates, cross-market relationships and uncertainty/freshness diagnostics as new approved events arrive; publish the configured live snapshots without fabricating missing events.
+- Maintain persistent, provenance-linked observations and outcomes so learning can continue across restarts and sessions.
+- Evaluate predictions and trade outcomes against actual subsequent movement, spreads, slippage, commissions, financing, rejects and drawdown.
+- Support continuously refreshed candidate models and, when separately implemented and validated, bounded online adaptation. Keep candidate updates isolated from the active model; use shadow/canary evaluation, drift and data-quality gates, versioning, audit trails, promotion thresholds and immediate rollback.
+- Do not equate live feature/state updates with model-weight updates. Never allow an unvalidated update, contaminated label, rights-ineligible feed or a single anomalous provider to change live trading behaviour without controls.
+
+### Current implementation versus target
+The repository currently contains a causal, rule-based XAUUSD paper decision engine, Exness MT5 read-only data/diagnostic components, provider/feed-isolated collection and replay primitives, and rights-gated cost-aware walk-forward/holdout evaluation. The continuous-learning note currently specifies event ingestion and per-feed one-second snapshots, not a deployed cross-market learner or automatic model-weight updater. No secondary gold-market provider is approved or connected; no persistent approved real-market research dataset has been run through the strategy; no autonomous order execution or position manager is enabled. These are explicit engineering gaps, not completed capabilities.
+
+### Required delivery sequence
+1. Qualify each gold/related-market source independently for exact instrument, timestamps, coverage, cadence, data rights, retention and model-development/trading use.
+2. Build normalized, time-aligned multi-market ingestion while preserving each raw source and feed identity.
+3. Implement persistent live feature/state learning and cross-market context with stale/missing-source handling.
+4. Add governed candidate-model training/adaptation, drift monitoring, shadow evaluation, promotion and rollback.
+5. Complete real-data walk-forward and untouched-holdout validation with execution costs and risk analysis.
+6. Implement account-aware sizing, hard risk limits, order lifecycle, position management, reconciliation, kill switch and operational monitoring for Exness MT5.
+7. Run sustained paper/shadow operation, independent safety review and explicit user authorization before any live trading.
+
+No provider, dataset, model performance, live feed, autonomous execution, deployment or launch readiness is implied by documenting this target.
