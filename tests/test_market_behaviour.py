@@ -24,6 +24,9 @@ def test_false_breakout_is_rejected_after_reclaim():
     results = [engine.update(t) for t in ticks([2000, 2001, 2002, 2001, 2003, 2002])]
     assert results[-2].breakout == "CANDIDATE_UP"
     assert results[-1].breakout == "REJECTED_UP"
+    # Rejection is a one-observation event, not a permanent strategy lockout.
+    next_result = engine.update(ticks([2000, 2001, 2002, 2001, 2003, 2002, 2002.5])[-1])
+    assert next_result.breakout == "NONE"
 
 
 def test_breakout_acceptance_requires_subsequent_ticks():
