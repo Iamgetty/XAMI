@@ -67,6 +67,7 @@ class TickFeedIncrementalCollector:
         self.max_requests_per_minute = max_requests_per_minute
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._cursor = self._millisecond(start_time)
+        self._floor = self._cursor
         self._seen: Counter[tuple[str, str, str]] = Counter()
         self._requests: deque[datetime] = deque()
 
@@ -102,12 +103,13 @@ class TickFeedIncrementalCollector:
         now = self._clock()
         self._validate_time(now, "clock")
         now = self._millisecond(now)
+        if end_time is not None:
+            self._validate_time(end_time, "end_time")
         end = self._millisecond(end_time) if end_time is not None else now
-        self._validate_time(end, "end_time")
         if end <= self._cursor:
             raise ValueError("end_time must be later than the current cursor")
 
-        window_start = max(self._cursor - self.overlap, datetime.min.replace(tzinfo=timezone.utc))
+        window_start = max(self._cursor - self.overlap, self._floor)
         page_start = window_start
         fetched: list[ProviderEvent] = []
         request_count = 0
@@ -136,7 +138,6 @@ class TickFeedIncrementalCollector:
         previously_seen = self._seen.copy()
         for event in fetched:
             signature = self._signature(event)
-            source_time = event.observation.source_timestamp.astimezone(timezone.utc)
             current_counts[signature] += 1
             if previously_seen[signature] > 0:
                 previously_seen[signature] -= 1
