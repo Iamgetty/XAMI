@@ -375,3 +375,10 @@ The shared `MT5ReadOnlyQuoteSource.read_history` now checks chronological order 
 
 ### Source-clock alignment gate — 2026-12-11
 Feed-health latency classification now requires an explicit provider-source clock offset (local clock minus provider source clock). Without it, latency is unknown rather than inferred from unaligned timestamps; the paper quote pipeline abstains with NO_TRADE until alignment is established. The successful Exness probe showed provider source time ahead of local observation time, so no offset is approved yet. This avoids mistaking clock skew for feed latency. Tests cover calibrated and uncalibrated paths; they do not establish the live Exness clock offset.
+
+
+## MT5 cross-poll tick-gap observability
+- The incremental collector now includes the previous poll's latest source timestamp when calculating the largest observed gap, so gaps spanning polling boundaries are not omitted merely because each individual response has dense rows.
+- This remains a diagnostic over terminal-returned observations only. It cannot establish that a tick was missed, that the market was inactive, or that capture was complete.
+- Added a synthetic regression test for a 1.4-second gap spanning two overlapping polls. Exact-head CI must pass before treating this change as validated.
+- No live terminal, account credentials, persistence of market observations, order methods or deployment are involved.
