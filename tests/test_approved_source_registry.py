@@ -4,7 +4,7 @@ import pytest
 
 from app.data.approved_source_registry import (
     ApprovedSourceGrant, ApprovedSourceIngestionService, ApprovedSourceRegistry,
-    ProviderEvent, SourceApprovalError,
+    ProviderEvent, SourceApprovalError, SQLiteApprovedSourceRegistry,
 )
 from app.data.cross_market_event_store import CrossMarketEventStore
 from app.intelligence.cross_market import GoldMarketObservation
@@ -119,3 +119,38 @@ def test_duplicate_grant_identity_is_rejected():
     registry = ApprovedSourceRegistry([grant()])
     with pytest.raises(ValueError, match="already exists"):
         registry.register(grant())
+
+def test_sqlite_registry_persists_supplier_grants_across_restart(tmp_path):
+    path = tmp_path / 'staging-rights.sqlite'
+    first = SQLiteApprovedSourceRegistry(path)
+    first.register(grant())
+    reopened = SQLiteApprovedSourceRegistry(path)
+    reopened.authorize(
+        provider='approved-vendor', feed_id='gold-ticks', instrument='XAUUSD',
+        market_type='broker_cfd', purpose='model_training', at=T0 + timedelta(seconds=1),
+    )
+    with pytest.raises(SourceApprovalError, match='allowlist'):
+        reopened.authorize(
+            provider='approved-vendor', feed_id='gold-ticks', instrument='XAUUSDm',
+            market_type='broker_cfd', purpose='model_training', at=T0 + timedelta(seconds=1),
+        )
+
+
+def test_sqlite_supplier_grant_ledger_rejects_mutation(tmp_path):
+    path = tmp_path / 'immutable-rights.sqlite'
+    registry = SQLiteApprovedSourceRegistry(path)
+    registry.register(grant())
+    import sqlite3
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError, match='append-only'):
+            db.execute("UPDATE approved_source_grants SET retention_days=999")
+        with pytest.raises(sqlite3.IntegrityError, match='append-only'):
+            db.execute("DELETE FROM approved_source_grants")
+
+
+def test_sqlite_registry_rejects_duplicate_grant_after_restart(tmp_path):
+    path = tmp_path / 'duplicate-rights.sqlite'
+    SQLiteApprovedSourceRegistry(path).register(grant())
+    reopened = SQLiteApprovedSourceRegistry(path)
+    with pytest.raises(ValueError, match='already exists'):
+        reopened.register(grant())
