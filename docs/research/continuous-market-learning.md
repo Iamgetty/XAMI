@@ -1,7 +1,7 @@
-# M5 — Continuous XAUUSD market-learning architecture
+# Continuous multi-market gold intelligence and XAUUSD learning architecture
 
 ## Objective
-XAMI must continuously observe the XAUUSD market while it is open. The target user experience is a market-state refresh at least once per second, while preserving every provider event received between refreshes. This is a data and inference architecture requirement, not permission to connect a broker or place orders.
+XAMI must continuously observe the XAUUSD execution market and the wider gold ecosystem while each source is open. Its intelligence universe includes independently identified gold CFDs across approved brokers, spot gold, COMEX gold futures, gold ETFs and relevant cross-market drivers. The target user experience is event-driven state/feature updates with at least one-second derived snapshots where appropriate, while preserving every approved provider event received between refreshes. This is a data, inference and learning architecture requirement, not permission to connect a new provider or place live orders.
 
 ## Two distinct cadences
 1. **Event cadence (source truth):** ingest each quote/trade event delivered by an approved provider, at the provider's actual delivery frequency. Do not throttle the raw archive to one event per second.
@@ -10,7 +10,7 @@ XAMI must continuously observe the XAUUSD market while it is open. The target us
 A provider advertising a stream does not necessarily provide every market tick. Record the feed's documented sampling, aggregation, throttling and delay characteristics. The one-second cadence is XAMI's processing cadence, not a claim that the provider emits one event each second or that every feed is a complete view of OTC gold.
 
 ## Provider separation
-Keep each provider/feed as an independent stream. Do not silently blend OANDA, IBKR, Saxo, FXCM Pro or specialist-vendor observations into a synthetic "global XAUUSD" quote. Cross-feed comparison is a separate feature that reports divergence, availability and freshness without overwriting provider observations.
+Keep each provider/feed/instrument as an independent stream. This includes broker-specific CFDs, spot/OTC XAUUSD, COMEX GC/MGC futures, gold ETFs and related drivers such as DXY, US yields/real yields and silver. Never silently blend observations into a synthetic "global XAUUSD" quote. Cross-market comparison is a separate feature that reports divergence, availability, freshness, session and relationship context without overwriting native observations. Normalize units, currencies, contract multipliers, futures expiry/rolls and trading calendars before calculating relationships.
 
 ## Snapshot contents
 Each per-feed one-second snapshot should retain:
@@ -26,7 +26,7 @@ Each per-feed one-second snapshot should retain:
 All price calculations must use decimal-safe arithmetic at the ingestion/aggregation boundary. Do not infer traded volume from quote counts or broker quote-size fields. Quote-size semantics remain provider-specific.
 
 ## Learning versus model updates
-The live system may recompute causal features and market-state estimates on every incoming event, and publish a one-second state snapshot. This is **not** the same as updating model weights every second. Online weight updates can amplify bad data, feedback loops and transient market noise. Initially, persist observations and labels, run shadow/inference evaluation, and retrain only through versioned, reproducible offline experiments with walk-forward and untouched holdout controls. Any future online-learning mode requires a separately reviewed design, drift safeguards, rollback and explicit authorization.
+The live system should recompute causal features, market-state estimates, cross-market relationships and uncertainty diagnostics as approved events arrive, and publish configured live snapshots. It must also support continuous improvement from accumulated observations and verified outcomes. Live feature/state adaptation and model-weight updates are distinct capabilities. Candidate models may be refreshed continuously, but online weight adaptation must be isolated from the active model and gated by data-quality checks, drift monitoring, shadow/canary evaluation, versioning, audit trails, promotion thresholds and rollback. Do not let every tick blindly rewrite live model weights or allow unverified outcomes to contaminate learning. Offline walk-forward and untouched-holdout evaluation remain mandatory before promoting a candidate.
 
 ## Freshness and fail-closed behaviour
 - Track source timestamp separately from local receive timestamp.
@@ -50,7 +50,7 @@ Before enabling a provider adapter, document and verify:
 OANDA, IBKR, Saxo, FXCM Pro and specialist data vendors remain candidates, not approved live inputs. Their exact gold instrument coverage, stream semantics and rights must be checked against the relevant account and contract. IBKR's standard watchlist stream is snapshot-based; its tick-by-tick API and licensing have separate conditions. Saxo documents WebSocket streaming, but this alone does not prove the required XAUUSD instrument or data rights. No provider is selected by this architecture note.
 
 ## Proposed processing flow
-Provider transport adapter -> raw event archive -> validation/normalization -> per-feed event-time and receive-time diagnostics -> causal feature engine -> per-feed one-second snapshot -> market-state inference -> risk/abstention layer -> paper-only decision log.
+Provider transport adapter -> rights/provenance gate -> source-specific raw event archive -> validation and instrument-aware normalization -> event-time/receive-time and session diagnostics -> per-source feature engine -> cross-market time alignment and relationship features -> live market-state inference -> candidate-learning/shadow evaluation -> risk/abstention layer -> paper decision log; after separate authorization and safety validation, the XAUUSD execution path adds sizing -> order lifecycle -> position management -> broker reconciliation.
 
 The raw event archive remains distinct from derived snapshots. Derived snapshots must carry the exact provider/feed identity and references to the contributing raw event IDs or a reproducible event range.
 
@@ -66,3 +66,30 @@ The raw event archive remains distinct from derived snapshots. Derived snapshots
 
 ## Research limitation
 Until licensed live and historical XAUUSD bid/ask data are acquired, synthetic tests can validate processing mechanics only. They cannot establish prediction quality, market coverage, profitability or real-world latency.
+
+
+## Gold-market source taxonomy and normalization
+
+The execution instrument remains XAUUSD. Other gold-market instruments are context sources, not interchangeable execution prices:
+
+| Source class | Examples | Required native metadata |
+|---|---|---|
+| Gold CFDs | XAUUSD and broker-specific suffixes across providers | Broker, exact symbol, contract size, digits, point/tick, bid/ask, trading hours, financing and execution terms |
+| Spot / OTC gold | Provider-specific XAU/USD spot quotes | Provider/feed, bid/ask, quote convention, source time, session and sampling semantics |
+| Gold futures | COMEX GC and MGC | Contract month, expiry, roll mapping, tick size/value, multiplier, exchange session, bid/ask and volume/open interest provenance |
+| Gold ETFs | GLD, IAU | Exchange, currency, session, price/volume, corporate-action and fund metadata |
+| Cross-market drivers | DXY, US Treasury yields/real yields, silver and macro events | Native instrument, units, currency, event/release time, source and revision semantics |
+
+A correlation or lead/lag feature must be calculated from time-aligned observations and must account for different sessions, holidays, stale periods, futures rolls, ETF trading hours and publication/revision times. Never forward-fill a closed market as if it were live, or infer causality from correlation alone.
+
+## Continuous-learning lifecycle
+
+1. **Observe:** ingest approved events and retain exact source identity, timestamps and provenance.
+2. **Adapt live state:** update causal features, regimes, cross-market context and confidence/uncertainty as observations arrive.
+3. **Record outcomes:** associate predictions with later observed movement and, once paper/live execution is separately available, actual fills, costs and position outcomes.
+4. **Generate candidates:** periodically or continuously train/update isolated candidate models using only rights-approved, quality-screened data and labels.
+5. **Shadow and validate:** compare candidates with the active model on chronological walk-forward windows and untouched holdout data; monitor drift, calibration, tail risk and execution-cost sensitivity.
+6. **Promote or reject:** require explicit versioned promotion criteria; preserve model/data/config lineage and a fast rollback path.
+7. **Audit:** record which source observations and model version contributed to every decision.
+
+Online learning is a target capability, not a claim that the current repository already updates model weights. No model may learn from an unapproved feed, contaminated future label, unverified synthetic outcome or data whose licence excludes retention/model development.
