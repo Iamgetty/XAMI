@@ -98,7 +98,7 @@ def run_probe(mt5: Any, *, symbol: str = "XAUUSDm", history_seconds: int = 60,
             previous_msc = row_msc
         return {
             "status": "read_only_probe",
-            "broker": "Exness MT5 (terminal-reported; account entity not inferred)",
+            "broker": "MT5 terminal (broker identity not independently verified by this probe)",
             "broker_symbol": symbol,
             "canonical_instrument": "XAUUSD",
             "connected": True,
