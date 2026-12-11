@@ -1,9 +1,11 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 from types import SimpleNamespace
 
 import pytest
 
-from app.intelligence.cost_aware_backtest import BacktestConfig, run_backtest
+from app.intelligence.cost_aware_backtest import BacktestConfig, backtest_csv, run_backtest
 from app.models import Tick
 
 
@@ -107,3 +109,64 @@ def test_backtest_config_rejects_negative_or_invalid_costs():
         BacktestConfig(holding_ticks=0)
     with pytest.raises(ValueError):
         BacktestConfig(commission_bps_per_side=-1)
+
+
+
+def write_approved_dataset(tmp_path, *, rights_status="research_approved", invalid_row=False):
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    rows = ["timestamp,bid,ask"]
+    for i in range(65):
+        stamp = (start + timedelta(seconds=i)).isoformat()
+        price = 2000 + i * 0.2
+        rows.append(f"{stamp},{price},{price + 0.1}")
+    if invalid_row:
+        rows.insert(4, "not-a-time,broken,row")
+    data = ("\n".join(rows) + "\n").encode()
+    dataset = tmp_path / "gold.csv"
+    dataset.write_bytes(data)
+    manifest = {
+        "dataset_id": "paper-backtest-fixture",
+        "instrument": "XAUUSD",
+        "market_type": "spot_otc",
+        "provider": "test-provider",
+        "feed_id": "test-feed",
+        "source_description": "Synthetic test fixture only",
+        "file_format": "csv",
+        "timestamp_timezone": "UTC",
+        "timestamp_precision": "second",
+        "coverage_start": start.isoformat(),
+        "coverage_end_exclusive": (start + timedelta(days=1)).isoformat(),
+        "bid_field": "bid",
+        "ask_field": "ask",
+        "license_name": "Synthetic fixture",
+        "license_url": "https://example.com/test",
+        "rights_status": rights_status,
+        "rights_evidence": "Synthetic fixture; no third-party market data",
+        "attribution_required": False,
+        "redistribution_allowed": False,
+        "source_file": "gold.csv",
+        "source_sha256": hashlib.sha256(data).hexdigest(),
+    }
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    return manifest_path
+
+
+def test_backtest_csv_requires_approved_rights_and_verified_manifest(tmp_path):
+    manifest = write_approved_dataset(tmp_path, rights_status="pending_review")
+    with pytest.raises(PermissionError, match="not approved"):
+        backtest_csv(manifest)
+
+
+def test_backtest_csv_runs_hash_verified_manifest_dataset(tmp_path):
+    manifest = write_approved_dataset(tmp_path)
+    result = backtest_csv(manifest, config=BacktestConfig(holding_ticks=2))
+    assert result.quotes_seen == 65
+    assert result.source == "test-provider:test-feed"
+    assert result.paper_only is True
+
+
+def test_backtest_csv_fails_closed_on_malformed_rows(tmp_path):
+    manifest = write_approved_dataset(tmp_path, invalid_row=True)
+    with pytest.raises(ValueError, match="invalid CSV quote"):
+        backtest_csv(manifest)
