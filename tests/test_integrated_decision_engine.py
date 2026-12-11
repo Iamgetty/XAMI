@@ -128,6 +128,38 @@ def test_rejected_breakout_is_exposed_and_blocks_directional_signal():
     assert results[-1].regime == "FALSE_BREAKOUT"
 
 
+def test_single_small_pullback_does_not_confirm_a_reversal():
+    config = DecisionConfig(
+        short_lookback=4, long_lookback=8,
+        short_min_momentum_bps=0.1, long_min_momentum_bps=0.1,
+        short_min_persistence=0.5, long_min_persistence=0.5,
+        behaviour_window=20, behaviour_min_observations=20,
+        max_opposing_last_move_bps=1.5,
+        reversal_confirmation_ticks=3, min_confirmed_reversal_bps=2.0,
+    )
+    engine = IntegratedDecisionEngine(config)
+    prices = [2000 + i for i in range(9)] + [2007.8, 2008.0]
+    results = [engine.update(make_tick(i, price)) for i, price in enumerate(prices)]
+    assert results[-2].regime != "CONFIRMED_REVERSAL"
+    assert results[-1].regime != "CONFIRMED_REVERSAL"
+
+
+def test_consecutive_small_counter_moves_confirm_reversal_before_short_trend_fails():
+    config = DecisionConfig(
+        short_lookback=4, long_lookback=8,
+        short_min_momentum_bps=0.1, long_min_momentum_bps=0.1,
+        short_min_persistence=0.5, long_min_persistence=0.5,
+        behaviour_window=20, behaviour_min_observations=20,
+        max_opposing_last_move_bps=1.5,
+        reversal_confirmation_ticks=3, min_confirmed_reversal_bps=2.0,
+    )
+    engine = IntegratedDecisionEngine(config)
+    prices = [2000 + i for i in range(9)] + [2007.8, 2007.6, 2007.4]
+    results = [engine.update(make_tick(i, price)) for i, price in enumerate(prices)]
+    assert results[-1].action == "NO_TRADE"
+    assert results[-1].regime == "CONFIRMED_REVERSAL"
+
+
 def test_config_rejects_invalid_lookbacks():
     with pytest.raises(ValueError):
         DecisionConfig(short_lookback=10, long_lookback=10)
