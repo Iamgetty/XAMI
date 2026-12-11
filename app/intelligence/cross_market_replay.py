@@ -59,6 +59,15 @@ class ContinuityGap:
     gap: timedelta
 
 @dataclass(frozen=True, slots=True)
+class ReplayStateLineage:
+    provider: str
+    feed_id: str
+    instrument: str
+    market_type: str
+    contract_month: str | None
+    event_ids: tuple[int, ...]
+
+@dataclass(frozen=True, slots=True)
 class CrossMarketReplayResult:
     states: tuple[GoldMarketState, ...]
     eligible_event_ids: tuple[int, ...]
@@ -67,6 +76,7 @@ class CrossMarketReplayResult:
     scanned_high_watermarks: tuple[tuple[ReplayStream, int], ...]
     source_clock_diagnostics: tuple[SourceClockDiagnostics, ...]
     continuity_gaps: tuple[ContinuityGap, ...]
+    state_lineage: tuple[ReplayStateLineage, ...]
 
 
 class ReplayIntegrityError(RuntimeError):
@@ -195,6 +205,28 @@ class CrossMarketArchiveReplayer:
             min_observations=min_observations,
         )
 
+        state_lineage = []
+        window_start_by_state = {}
+        for state in states:
+            key = (state.provider, state.feed_id, state.instrument, state.market_type, state.contract_month)
+            if state.observed_at is None:
+                event_ids = ()
+            else:
+                window_start = state.observed_at - lookback
+                matching = tuple(
+                    stored.event_id for stored in eligible
+                    if stored.observation.stream_key == key
+                    and window_start <= stored.observation.source_timestamp <= state.observed_at
+                    and stored.observation.received_at <= availability_time
+                )
+                if len(matching) != state.observation_count:
+                    raise ReplayIntegrityError('replay state lineage does not match its observation count')
+                event_ids = matching
+            state_lineage.append(ReplayStateLineage(
+                provider=state.provider, feed_id=state.feed_id, instrument=state.instrument,
+                market_type=state.market_type, contract_month=state.contract_month, event_ids=event_ids,
+            ))
+
         continuity_gaps = []
         if session_key is not None and max_inter_event_gap is not None:
             by_stream = {}
@@ -246,4 +278,5 @@ class CrossMarketArchiveReplayer:
             scanned_high_watermarks=tuple(high_watermarks),
             source_clock_diagnostics=diagnostics,
             continuity_gaps=tuple(continuity_gaps),
+            state_lineage=tuple(state_lineage),
         )
