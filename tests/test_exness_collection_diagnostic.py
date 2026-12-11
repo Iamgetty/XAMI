@@ -147,7 +147,7 @@ def test_collection_diagnostic_accepts_empty_array_like_history_result():
     )
     result = run_collection_diagnostic(
         mt5, samples=2, interval_ms=100, overlap_seconds=5,
-        monotonic_ns=iter([0, 1_000_000]).__next__,
+        monotonic_ns=iter([0, 1_000_000, 2_000_000, 3_000_000]).__next__,
         sleep=lambda _: None,
     )
     assert result["summary"]["fetched_rows"] == 0
