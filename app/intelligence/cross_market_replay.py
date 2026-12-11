@@ -138,7 +138,7 @@ class CrossMarketArchiveReplayer:
         clock_anomalies: dict[ReplayStream, list[int]] = {}
         previous_archive_times = {}
         scanned_counts = {}
-        window_start = event_time - lookback
+        window_start = event_time - lookback - max_source_age
         future_window_end = event_time + max_source_age
         for stream in selected:
             last_id = self.store.stream_high_watermark(stream.provider, stream.feed_id)
