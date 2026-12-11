@@ -6,7 +6,7 @@
 **Project name:** XAMI  
 **Instrument scope:** XAUUSD (gold priced in US dollars) only  
 **Document status:** Living project charter and continuity record  
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 ## 1. Original vision
 Build XAMI as an advanced market-intelligence system for understanding and responding to movements in XAUUSD. Study price movement, distinguish continuation from false moves and reversals, and abstain when evidence is weak. Follow supported upward/downward movement and support short-duration and longer-term trend-following research. Zero losses cannot be guaranteed; design for risk control, uncertainty detection, abstention and out-of-sample evidence.
@@ -423,3 +423,13 @@ The Exness MT5 clock diagnostic now labels each observation as a first-seen sour
 
 ### Secondary XAUUSD source research — TickFeed candidate (2026-12-11)
 Reviewed TickFeed's official product page and current Terms of Service. It advertises XAUUSD bid/ask, freshness labels, millisecond source timestamps and paginated historical raw ticks (approximately six rolling months). Its terms expressly permit use within one's own software, trading systems, research, analysis and AI applications, and incidental display of data/derived results in one's own application; raw data redistribution/resale is restricted absent written permission. This is a promising licensing fit compared with AllTick, but not approved: terms do not explicitly resolve long-term retention, model training/derived-feature rights, cloud processing, multi-user hosted use or future commercial model-output rights. Public integration materials list REST/MCP, not a confirmed push WebSocket; millisecond timestamp precision is not a delivery-cadence guarantee. Upstream provider identity is unpublished and provider warns data may be delayed, incomplete or inaccurate. Next gate: written vendor confirmation for XAMI's exact retention, model development, derived-data, cloud, multi-user and commercial scope, followed by a small authorized sample and technical validation. No account/key/payment, download, adapter or ingestion created. Details in `docs/research/provider-selection-gate.md`.
+
+
+## Exness overlapping-history collection diagnostic — 2026-12-11
+Added `app/data/exness_collection_diagnostic.py` and deterministic tests. This is a bounded, stdout-only terminal diagnostic that repeatedly queries `COPY_TICKS_ALL` with a configurable overlap and reports newly observed rows, overlap suppression, late arrivals within the overlap, out-of-window boundary spill, distinct timestamps, observed timestamp gaps and query duration. It is intentionally separate from decision ingestion: no files, retained data, account identifiers, credentials, or trading methods. The user can run it when the authenticated Windows MT5 terminal is available:
+
+```powershell
+C:\Python313\python.exe -m app.data.exness_collection_diagnostic --samples 20 --interval-ms 1000 --overlap-seconds 5
+```
+
+Exact implementation/test head `7a189e14c78a10c9d7a12cdf99d90b0c1d7b2a89` passed GitHub Actions run #459: **381 passed, 1 existing Starlette/httpx deprecation warning**. This validates synthetic diagnostic mechanics only; it is not evidence of real Exness collection completeness, cadence, latency or data-use rights. The PR remains draft/open/unmerged and no live execution is enabled.
