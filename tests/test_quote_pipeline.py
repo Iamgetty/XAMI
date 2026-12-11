@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.data.feed_health import FeedHealthStatus
+from app.data.feed_health import FeedHealthMonitor, FeedHealthStatus
 from app.data.quote_contract import NormalizedQuote
 from app.data.raw_event_store import RawEventStore
 from app.intelligence.quote_pipeline import QuoteIntelligencePipeline
@@ -33,6 +33,7 @@ def make_pipeline(tmp_path):
         raw_store=store,
         rights_status="research_approved",
         rights_evidence_ref="test-fixture-rights",
+        health_monitor=FeedHealthMonitor(source_clock_offset=timedelta(0)),
     )
 
 
@@ -87,3 +88,29 @@ def test_pipeline_requires_receive_timestamp(tmp_path):
     )
     with pytest.raises(ValueError, match="received_at"):
         pipeline.ingest(quote, raw_payload=b"original")
+
+
+def test_unaligned_source_clock_vetoes_directional_decision(tmp_path):
+    store = RawEventStore(tmp_path / "raw-untrusted-clock.sqlite3")
+    pipeline = QuoteIntelligencePipeline(
+        provider="demo",
+        feed_id="gold",
+        market_type="spot_otc",
+        raw_store=store,
+        rights_status="research_approved",
+        rights_evidence_ref="test-fixture-rights",
+    )
+    result = None
+    for i in range(62):
+        quote = make_quote(i)
+        quote = NormalizedQuote(
+            provider=quote.provider, feed_id=quote.feed_id, instrument=quote.instrument,
+            source_timestamp=quote.source_timestamp + timedelta(milliseconds=650),
+            received_at=quote.received_at, bid=quote.bid, ask=quote.ask,
+        )
+        result = pipeline.ingest(quote, raw_payload=f"event-{i}".encode())
+    assert result is not None
+    assert result.health.source_clock_aligned is False
+    assert result.health.last_delivery_latency is None
+    assert result.decision.action == "NO_TRADE"
+    assert "source clock is not aligned" in result.decision.reason
