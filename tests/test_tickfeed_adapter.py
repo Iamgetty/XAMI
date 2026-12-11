@@ -111,9 +111,9 @@ def test_rejects_out_of_order_ticks():
 
 def test_requires_key_and_evidence_reference():
     with pytest.raises(ValueError, match="TICKFEED_API_KEY"):
-        TickFeedRESTAdapter(api_key="", rights_evidence_ref="approval")
+        TickFeedRESTAdapter(api_key="", rights_evidence_ref="approval", rights_status="research_approved")
     with pytest.raises(ValueError, match="rights_evidence_ref"):
-        TickFeedRESTAdapter(api_key="secret", rights_evidence_ref=" ")
+        TickFeedRESTAdapter(api_key="secret", rights_evidence_ref=" ", rights_status="research_approved")
 
 
 def test_rejects_naive_clock_and_invalid_page_limits():
