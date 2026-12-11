@@ -178,6 +178,21 @@ def test_historical_query_rejects_out_of_order_rows_instead_of_sorting():
         source.read_history(START, END)
 
 
+def test_historical_query_filters_second_precision_boundary_spill():
+    # Requested boundaries are millisecond-specific while the MT5 bridge may
+    # return other rows from the same boundary seconds.
+    start = datetime(2026, 12, 10, 12, 0, 0, 123000, tzinfo=UTC)
+    end = datetime(2026, 12, 10, 12, 0, 0, 456000, tzinfo=UTC)
+    source = FakeMT5(history=[
+        tick(1796904000100),  # before exact start
+        tick(1796904000123),  # inclusive start
+        tick(1796904000456),  # inclusive end
+        tick(1796904000500),  # after exact end
+    ])
+    quotes = MT5ReadOnlyQuoteSource(source).read_history(start, end)
+    assert [q.source_timestamp.microsecond for q in quotes] == [123000, 456000]
+
+
 def test_historical_query_returns_empty_tuple_for_no_data():
     source = FakeMT5(history=[])
     assert MT5ReadOnlyQuoteSource(source).read_history(START, END) == ()
