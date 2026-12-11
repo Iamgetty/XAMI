@@ -185,3 +185,20 @@ def test_alignment_tolerances_must_be_finite_and_non_negative(tmp_path):
         CrossMarketFeatureBuilder().build(replay, max_window_start_lag_seconds=float('nan'))
     with pytest.raises(ValueError, match='finite and non-negative'):
         CrossMarketFeatureBuilder().build(replay, max_end_skew_seconds=-1)
+
+def test_small_negative_window_start_lag_is_accepted_when_windows_overlap(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "negative-start-lag.sqlite")
+    add_series(store, provider="broker-a", feed="cfd", seconds=(0, 10))
+    add_series(store, provider="spot-b", feed="spot", market_type="spot_otc",
+               prices=("2050", "2052"), seconds=(0, 10))
+    replay = CrossMarketArchiveReplayer(store).replay(
+        [ReplayStream("broker-a", "cfd"), ReplayStream("spot-b", "spot")],
+        event_time=T0 + timedelta(seconds=11),
+        availability_time=T0 + timedelta(seconds=11, milliseconds=200),
+        lookback=timedelta(seconds=10),
+        max_source_age=timedelta(seconds=5), max_receive_age=timedelta(seconds=5),
+    )
+    features = CrossMarketFeatureBuilder().build(replay, max_window_start_lag_seconds=2)
+    assert all(source.window_start_lag_seconds == -1 for source in features.sources)
+    assert features.xauusd_agreement.status == "READY"
+    assert features.xauusd_agreement.independent_provider_count == 2
