@@ -247,6 +247,48 @@ class MT5IncrementalTickCollector:
         self.restore_checkpoint(state)
         return True
 
+    def _read_complete_history(
+        self,
+        start: datetime,
+        end: datetime,
+        *,
+        depth: int = 0,
+    ) -> tuple[NormalizedQuote, ...]:
+        """Read a complete interval, splitting potentially capped MT5 batches.
+
+        Splits are on millisecond boundaries with disjoint inclusive ranges.
+        If the interval cannot be split further, fail closed rather than advance
+        the collector cursor with potentially truncated history.
+        """
+        if depth > 24:
+            raise RuntimeError("MT5 history range exceeded safe split depth")
+        try:
+            rows = self.source.read_history(start, end, max_ticks=self.max_ticks)
+        except RuntimeError as exc:
+            if "exceeding max_ticks=" not in str(exc):
+                raise
+            rows = None
+
+        if rows is not None and len(rows) < self.max_ticks:
+            return rows
+
+        span_ms = int((end - start).total_seconds() * 1000)
+        midpoint_offset_ms = span_ms // 2
+        if midpoint_offset_ms < 1 or midpoint_offset_ms >= span_ms:
+            raise RuntimeError(
+                "MT5 history batch reached max_ticks and the interval cannot be safely split at millisecond precision"
+            )
+        midpoint = start + timedelta(milliseconds=midpoint_offset_ms)
+        left_end = midpoint - timedelta(milliseconds=1)
+        if left_end < start or midpoint > end:
+            raise RuntimeError("MT5 history interval cannot be safely partitioned")
+
+        left = self._read_complete_history(start, left_end, depth=depth + 1)
+        right = self._read_complete_history(midpoint, end, depth=depth + 1)
+        # Disjoint millisecond boundaries preserve order without duplicating
+        # inclusive split-boundary ticks.
+        return left + right
+
     def poll_once(self, *, end: datetime) -> tuple[NormalizedQuote, ...]:
         """Return newly observed rows; reject a potentially truncated full batch."""
         if end.tzinfo is None or end.utcoffset() is None:
@@ -268,16 +310,10 @@ class MT5IncrementalTickCollector:
 
         started = self.monotonic_ns()
         try:
-            rows = self.source.read_history(query_start, end_utc, max_ticks=self.max_ticks)
+            rows = self._read_complete_history(query_start, end_utc)
             duration = self.monotonic_ns() - started
             if duration < 0:
                 raise RuntimeError("monotonic clock moved backwards")
-            if len(rows) >= self.max_ticks:
-                # A full batch may have been truncated by the terminal/API. Do not
-                # advance the cursor or claim coverage; retry with a smaller window.
-                raise RuntimeError(
-                    f"MT5 returned max_ticks={self.max_ticks}; interval may be truncated, split the range"
-                )
             for quote in rows:
                 if quote.source_timestamp < query_start or quote.source_timestamp > end_utc:
                     raise RuntimeError("MT5 returned a tick outside the requested polling interval")
