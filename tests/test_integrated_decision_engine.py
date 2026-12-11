@@ -57,6 +57,25 @@ def test_feed_isolation_and_timestamp_order_are_enforced():
         other.update(make_tick(0, 2001))
 
 
+def test_unusually_large_same_direction_quote_move_is_vetoed_as_shock():
+    config = DecisionConfig(
+        short_lookback=3, long_lookback=5,
+        short_min_momentum_bps=0.1, long_min_momentum_bps=0.1,
+        short_min_persistence=0.5, long_min_persistence=0.5,
+        behaviour_window=5, behaviour_min_observations=3,
+        breakout_acceptance_ticks=100, breakout_buffer_bps=0.0,
+        max_range_expansion=4.0, min_shock_move_bps=3.0,
+    )
+    engine = IntegratedDecisionEngine(config)
+    prices = [2000.0, 2000.2, 2000.4, 2000.6, 2000.8, 2012.0]
+    result = None
+    for i, price in enumerate(prices):
+        result = engine.update(make_tick(i, price))
+    assert result.action == "NO_TRADE"
+    assert result.regime == "VOLATILITY_SHOCK"
+    assert result.range_expansion >= config.max_range_expansion
+
+
 def test_acceleration_reversal_vetoes_otherwise_aligned_trend():
     config = DecisionConfig(
         short_lookback=4, long_lookback=5,
