@@ -114,6 +114,11 @@ class CausalBehaviourEngine:
 
         prior = list(self._ticks)
         self._last_timestamp = tick.timestamp
+        # A rejection describes the immediately preceding breakout attempt. It
+        # must not become a permanent veto: on the next observation, return to
+        # neutral and evaluate the new quote against the rolling prior range.
+        if self._pending is None and self._last_breakout.startswith("REJECTED_"):
+            self._last_breakout = "NONE"
         mid = tick.mid
         breakout_level = None
         breakout = "WARMING_UP"
