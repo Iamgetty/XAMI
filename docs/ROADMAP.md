@@ -328,3 +328,43 @@ As of 2026-12-11, XAMI is in research/paper-engineering stage. The existing PR #
 ### Exness collection diagnostic regression checkpoint (2026-12-11)
 - Re-read `app/data/exness_collection_diagnostic.py` and its tests. The prior NumPy-like empty-result truth-value failure is handled using an explicit `len(rows) == 0` check, and `tests/test_exness_collection_diagnostic.py::test_collection_diagnostic_accepts_empty_array_like_history_result` covers it.
 - The diagnostic remains bounded, stdout-only and read-only. It does not persist events or establish lossless capture. Batch 1 still requires a real authenticated MT5 desktop run, history/continuity inspection and current contract/session verification.
+
+## Live stage ledger — refreshed 2026-12-11
+
+This section supersedes earlier progress summaries above where they conflict. Code presence and synthetic CI do not by themselves close a batch; every external-data, rights, operational and empirical exit gate remains mandatory.
+
+### Stage 1 — Intelligence foundation
+
+| Batch | Current state | What is actually complete | Remaining exit gate |
+|---|---|---|---|
+| 0 — Baseline | In progress | Product scope, repo reference and exact-head CI checkpoints have been recorded repeatedly. | Reconfirm one clean current branch head, complete CI for all new code, reconcile PR #40 and this roadmap; keep draft/unmerged. |
+| 1 — Exness data qualification | In progress | Read-only MT5 adapter, historical tick retrieval, overlap collector, checkpoint/restart support, collection diagnostics, XAUUSDm explicit mapping and paper-engine bridge exist. User diagnostics previously established the visible broker symbol and a short quote sample. | Real authenticated MT5 continuity/history capture, restart/gap qualification, current account contract/session verification and written Exness rights scope. A short sample is not lossless capture. |
+| 2 — Replay and causal synchronization | Implementation substantially complete; acceptance open | Event-time plus availability-time replay, payload hash checks, durable archive-consumer checkpoint/acknowledgement, bounded replay, session-aware gap diagnostics and fail-closed chronology policies exist. | Trusted source-clock calibration/quality thresholds and real provider-specific session/calendar validation. Receive-minus-source is not true latency. |
+| 3 — Approved source onboarding | In progress | Supplier grant/rights registry, retention-enforced archive, TickFeed REST history adapter, incremental collector, durable poll checkpoint and rights-gated archive pipeline exist. User reports Exness and TickFeed approval; TickFeed raw retention is confirmed indefinite. | Populate exact supplier/feed/instrument grants and evidence; confirm permissions for research/model training/cloud processing/commercial use separately; configure credentials securely; make an authorized sample request and ingest verified data. No real TickFeed request/data ingestion has happened. |
+| 4 — Cross-market features | Partial / shadow only | Per-feed freshness/spread/return features and aligned USD/oz CFD/spot agreement are attached to decision snapshots in shadow mode; futures and ETFs are kept separate. | Add futures curve/roll, ETF session-aware and macro-driver features, lead/lag/regime research, API exposure and real-data ablation plus untouched out-of-sample validation. No shadow feature changes trade action today. |
+
+**Stage 1 is not complete.** Batches 1–4 have open acceptance gates; Batch 2 is furthest along in implementation but still lacks real-feed clock/session qualification. No Stage 2 work is considered production-ready until Stage 1 is accepted.
+
+### Latest runtime engineering addition
+
+- Added `app/data/tickfeed_runtime.py` and `tests/test_tickfeed_runtime.py`.
+- The runtime is an explicitly started/stoppable background REST polling supervisor around `TickFeedArchivePipeline`. It records bounded health counters, preserves the pipeline's pending-batch retry behavior, and applies capped exponential backoff after failures.
+- Construction does not make requests. The collector's rolling-minute request budget remains the hard provider limit, including paginated requests. This is REST polling, not a WebSocket/push feed and does not promise a new tick every millisecond.
+- The new runtime/test commit is `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI has not yet been observed; treat tests as added, not passed, until CI confirms.
+- No TickFeed API key has been configured, no real request or supplier ingestion has occurred, no model-training grant has been asserted, and no deployment or live trading has occurred.
+
+### Stage 2 — Autonomous trading
+
+Not started as an accepted stage. Persistent outcome learning, governed candidate-model promotion/rollback, real-data edge validation, account-aware risk sizing, MT5 order/position lifecycle, reconciliation, kill switch and autonomous demo soak remain outstanding. The existing causal decision engine is a heuristic paper engine, not a validated profitable model or autonomous trader.
+
+### Stage 3 — Launch and operations
+
+Not started. Production hardening, monitoring/backups/DR, security review, staged live authorization and post-launch governance remain outstanding. Live order routing stays disabled until the user explicitly authorizes it after the safety gates.
+
+### Non-negotiable operating constraints
+
+- XAUUSD is the only initial execution instrument; Exness broker symbol is `XAUUSDm` and must be re-verified against the authenticated terminal before use.
+- TickFeed and other cross-market sources are intelligence inputs only; Exness remains the intended execution route.
+- TickFeed indefinite raw retention does not imply model-training, redistribution, cloud-processing or commercial-use permission.
+- No invented consolidated gold tape, no incompatible absolute-price comparisons, no stale/future forward fill, no look-ahead labels.
+- No live account mutation, order routing, deployment or PR merge is implied by this engineering update.
