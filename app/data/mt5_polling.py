@@ -35,6 +35,7 @@ class MTPollMetrics:
     overlap_suppressed_count: int
     max_ticks_reached: bool
     largest_observed_tick_gap: timedelta | None
+    poll_gap: timedelta | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,6 +309,9 @@ class MT5IncrementalTickCollector:
             self.start, anchor - self.overlap
         )
 
+        previous_poll_end = self._last_poll_end
+        poll_gap = end_utc - previous_poll_end if previous_poll_end is not None else None
+
         started = self.monotonic_ns()
         try:
             rows = self._read_complete_history(query_start, end_utc)
@@ -376,6 +380,7 @@ class MT5IncrementalTickCollector:
             overlap_suppressed_count=len(rows) - len(newly_observed),
             max_ticks_reached=False,
             largest_observed_tick_gap=largest_gap,
+            poll_gap=poll_gap,
         )
         previous_gap = self._totals.largest_observed_tick_gap
         self._totals = replace(
