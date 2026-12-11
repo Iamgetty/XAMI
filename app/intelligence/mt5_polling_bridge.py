@@ -20,6 +20,8 @@ class MT5IntelligencePoll:
     decisions: tuple[DecisionSnapshot, ...]
     late_or_non_increasing_count: int
     latest_skipped_timestamp: datetime | None
+    poll_gap_seconds: float | None = None
+    continuity_break: bool = False
 
 
 class MT5PollingIntelligenceBridge:
@@ -151,4 +153,6 @@ class MT5PollingIntelligenceBridge:
             decisions=tuple(decisions),
             late_or_non_increasing_count=skipped,
             latest_skipped_timestamp=latest_skipped,
+            poll_gap_seconds=(metrics.poll_gap.total_seconds() if metrics.poll_gap is not None else None),
+            continuity_break=(metrics.poll_gap is not None and metrics.poll_gap > self.collector.overlap),
         )
