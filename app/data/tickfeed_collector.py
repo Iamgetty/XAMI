@@ -123,6 +123,15 @@ class TickFeedIncrementalCollector:
         if len(self._requests) >= self.max_requests_per_minute:
             raise TickFeedRateBudgetExceeded("TickFeed rolling-minute request budget exhausted")
         self._requests.append(now)
+        # Persist each reservation before the outbound request so a process
+        # restart cannot reset the provider's rolling-minute rate budget.
+        if self.checkpoint_store is not None:
+            provider, feed_id, instrument = self._checkpoint_identity
+            self.checkpoint_store.save(
+                provider=provider, feed_id=feed_id, instrument=instrument,
+                cursor=self._cursor, floor=self._floor, seen=self._seen.copy(),
+                requests=tuple(self._requests),
+            )
 
     @staticmethod
     def _signature(event: ProviderEvent) -> tuple[str, str, str]:
