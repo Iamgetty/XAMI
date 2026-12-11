@@ -161,12 +161,18 @@ class CrossMarketGoldContext:
         self,
         *,
         as_of: datetime,
+        received_as_of: datetime | None = None,
         lookback: timedelta = timedelta(minutes=5),
         max_source_age: timedelta = timedelta(seconds=3),
         max_receive_age: timedelta = timedelta(seconds=3),
         min_observations: int = 2,
     ) -> tuple[GoldMarketState, ...]:
+        # Event time and local availability time are separate clocks. For an
+        # XAUUSD decision anchor, pass its source_timestamp as as_of and its
+        # received_at as received_as_of; this prevents late-arriving or future
+        # source observations from leaking into the historical decision.
         as_of = _utc(as_of, "as_of")
+        received_as_of = _utc(received_as_of, "received_as_of") if received_as_of is not None else as_of
         if lookback <= timedelta(0) or max_source_age <= timedelta(0) or max_receive_age <= timedelta(0):
             raise ValueError("lookback and freshness limits must be positive")
         if isinstance(min_observations, bool) or not isinstance(min_observations, int) or min_observations < 2:
@@ -177,7 +183,7 @@ class CrossMarketGoldContext:
             provider, feed_id, instrument, market_type, contract_month = key
             eligible = [
                 item for item in stream
-                if item.source_timestamp <= as_of and item.received_at <= as_of
+                if item.source_timestamp <= as_of and item.received_at <= received_as_of
             ]
             if not eligible:
                 states.append(GoldMarketState(
@@ -189,7 +195,7 @@ class CrossMarketGoldContext:
 
             latest = eligible[-1]
             source_age = as_of - latest.source_timestamp
-            receive_age = as_of - latest.received_at
+            receive_age = received_as_of - latest.received_at
             stale = source_age > max_source_age or receive_age > max_receive_age
             window_start = latest.source_timestamp - lookback
             window = [item for item in eligible if window_start <= item.source_timestamp <= latest.source_timestamp]
