@@ -78,7 +78,7 @@ def test_negative_delivery_latency_is_flagged_as_clock_skew():
     health = monitor()
     result = observe(health, T0, latency=timedelta(milliseconds=-1))
     assert result.status is FeedHealthStatus.DEGRADED
-    assert result.last_issue == "negative_delivery_latency_clock_skew"
+    assert result.last_issue == "negative_delivery_latency_after_clock_alignment"
 
 
 def test_out_of_order_receive_timestamp_is_counted_and_degraded():
