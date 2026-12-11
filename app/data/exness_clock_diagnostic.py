@@ -121,6 +121,11 @@ def run_clock_diagnostic(
                 "all_sample_offset_median_ms": round(statistics.median(offsets), 3),
                 "all_sample_offset_max_ms": round(max(offsets), 3),
                 "all_sample_offset_range_ms": round(max(offsets) - min(offsets), 3),
+                # Backward-compatible aliases; these include repeated-tick age.
+                "offset_min_ms": round(min(offsets), 3),
+                "offset_median_ms": round(statistics.median(offsets), 3),
+                "offset_max_ms": round(max(offsets), 3),
+                "offset_range_ms": round(max(offsets) - min(offsets), 3),
                 "first_to_last_observation_offset_change_ms": round(offsets[-1] - offsets[0], 3),
                 "first_seen_tick_offset_min_ms": round(min(first_seen_offsets), 3),
                 "first_seen_tick_offset_median_ms": round(statistics.median(first_seen_offsets), 3),
