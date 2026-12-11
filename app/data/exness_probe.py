@@ -9,7 +9,8 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
+from numbers import Integral
 from typing import Any
 
 
@@ -29,7 +30,7 @@ def _field(value: Any, name: str) -> Any:
 
 
 def _iso_msc(value: Any) -> str | None:
-    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+    if not isinstance(value, Integral) or isinstance(value, bool) or value <= 0:
         return None
     return datetime.fromtimestamp(value // 1000, tz=timezone.utc).replace(
         microsecond=(value % 1000) * 1000
