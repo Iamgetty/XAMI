@@ -204,3 +204,42 @@ class TickFeedRESTAdapter:
     def fetch_events(self, *, since: datetime | None, limit: int) -> tuple[ProviderEvent, ...]:
         """Provider-adapter protocol: return one page; caller controls pagination."""
         return self.fetch_tick_page(since=since, limit=limit).events
+
+    def fetch_live_quote(self) -> ProviderEvent:
+        """Fetch one live-price snapshot as a separately identified feed event.
+
+        This endpoint is distinct from historical ticks: it is a REST snapshot,
+        may repeat the same source tick on successive polls, and must not be
+        treated as a lossless tick stream or used as Exness execution pricing.
+        """
+        payload, raw = self._get_json(f"/v1/price/{self.instrument}", {})
+        if payload.get("symbol") != self.instrument:
+            raise TickFeedAPIError("TickFeed returned an unexpected live instrument")
+        source_time = self._parse_time(payload.get("tick_time"), "live tick time")
+        age = payload.get("age_seconds")
+        if isinstance(age, bool) or not isinstance(age, (int, float)) or age < 0:
+            raise TickFeedAPIError("TickFeed returned an invalid live quote age")
+        try:
+            observation = GoldMarketObservation(
+                provider=self.provider,
+                feed_id="tickfeed-rest-live-price",
+                instrument=self.instrument,
+                market_type=self.market_type,
+                contract_month=None,
+                source_timestamp=source_time,
+                received_at=self._clock(),
+                bid=payload["bid"],
+                ask=payload["ask"],
+                currency="USD",
+                quote_unit="USD/troy_ounce",
+                rights_status=self.rights_status,
+                rights_evidence_ref=self.rights_evidence_ref,
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise TickFeedAPIError("TickFeed live quote contains invalid fields") from exc
+        return ProviderEvent(
+            observation=observation,
+            payload=raw,
+            content_type="application/json",
+            source_event_id=None,
+        )
