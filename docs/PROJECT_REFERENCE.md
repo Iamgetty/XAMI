@@ -657,3 +657,9 @@ Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is 
 
 
 **TickFeed runtime validation:** The runtime/test implementation and docs at exact branch head `e2d10ae2941fd378d852fc06ea9139355e76a24a` passed GitHub Actions XAMI CI run #636: **519 passed, 1 existing Starlette/httpx deprecation warning**. This is synthetic test validation; no real TickFeed API request or supplier ingestion occurred.
+
+
+## Retention retry regression repair (2026-12-11)
+- Corrected a malformed comment in `app/data/cross_market_event_store.py` that had caused Python test collection to fail. The corrected comparison excludes `retention_expires_at` from provider-event identity, preserving the original stored retention deadline on idempotent retries.
+- Exact source fix: `c3d38a31559590e0c195fee7d49d71a950798d9e`. GitHub Actions XAMI CI run #662 completed successfully on that exact source head (all test-job steps successful).
+- Documentation follow-up is recorded in `docs/ROADMAP.md`. PR #40 remains draft/unmerged; no live order route, supplier ingestion or deployment was enabled.
