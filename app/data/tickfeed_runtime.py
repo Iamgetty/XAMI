@@ -71,6 +71,10 @@ class TickFeedRuntime:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._stop = Event()
         self._lock = Lock()
+        # Public run_once() may be called while the background worker is active.
+        # Serialize the complete collect/archive/ack cycle so a shared collector
+        # can never have two polls competing for its single pending checkpoint.
+        self._cycle_lock = Lock()
         self._thread: Thread | None = None
         self._state = TickFeedRuntimeState.STOPPED
         self._polls_succeeded = 0
@@ -115,31 +119,32 @@ class TickFeedRuntime:
         return stopped
 
     def run_once(self):
-        """Execute one poll/archive cycle; exceptions remain visible to callers."""
-        attempted = self._clock()
-        if attempted.tzinfo is None or attempted.utcoffset() is None:
-            raise ValueError("clock must return a timezone-aware datetime")
-        with self._lock:
-            self._last_attempt_at = attempted.astimezone(timezone.utc)
-        try:
-            result = self.pipeline.collect_and_archive_once()
-        except Exception as exc:
+        """Execute one serialized poll/archive cycle; exceptions remain visible."""
+        with self._cycle_lock:
+            attempted = self._clock()
+            if attempted.tzinfo is None or attempted.utcoffset() is None:
+                raise ValueError("clock must return a timezone-aware datetime")
             with self._lock:
-                self._polls_failed += 1
-                self._consecutive_failures += 1
-                self._state = TickFeedRuntimeState.DEGRADED
-                self._last_error = f"{type(exc).__name__}: {exc}"
-                self._next_retry_seconds = self._backoff(self._consecutive_failures)
-            raise
-        with self._lock:
-            self._polls_succeeded += 1
-            self._archived_events += len(result.archived_event_ids)
-            self._consecutive_failures = 0
-            self._last_success_at = self._clock().astimezone(timezone.utc)
-            self._last_error = None
-            self._next_retry_seconds = self.poll_interval_seconds
-            self._state = TickFeedRuntimeState.RUNNING
-        return result
+                self._last_attempt_at = attempted.astimezone(timezone.utc)
+            try:
+                result = self.pipeline.collect_and_archive_once()
+            except Exception as exc:
+                with self._lock:
+                    self._polls_failed += 1
+                    self._consecutive_failures += 1
+                    self._state = TickFeedRuntimeState.DEGRADED
+                    self._last_error = f"{type(exc).__name__}: {exc}"
+                    self._next_retry_seconds = self._backoff(self._consecutive_failures)
+                raise
+            with self._lock:
+                self._polls_succeeded += 1
+                self._archived_events += len(result.archived_event_ids)
+                self._consecutive_failures = 0
+                self._last_success_at = self._clock().astimezone(timezone.utc)
+                self._last_error = None
+                self._next_retry_seconds = self.poll_interval_seconds
+                self._state = TickFeedRuntimeState.RUNNING
+            return result
 
     def snapshot(self) -> TickFeedRuntimeSnapshot:
         with self._lock:
