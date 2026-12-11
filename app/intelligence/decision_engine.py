@@ -31,6 +31,8 @@ class DecisionConfig:
     max_opposing_acceleration_bps: float = 2.0
     max_range_expansion: float = 4.0
     min_shock_move_bps: float = 3.0
+    reversal_confirmation_ticks: int = 3
+    min_confirmed_reversal_bps: float = 2.0
     behaviour_window: int = 20
     behaviour_min_observations: int = 8
     breakout_acceptance_ticks: int = 3
@@ -45,12 +47,14 @@ class DecisionConfig:
             raise ValueError("behaviour minimum observations cannot exceed its window")
         if self.breakout_acceptance_ticks < 1:
             raise ValueError("breakout_acceptance_ticks must be positive")
+        if self.reversal_confirmation_ticks < 2:
+            raise ValueError("reversal_confirmation_ticks must be at least two")
         if not isfinite(self.breakout_buffer_bps) or self.breakout_buffer_bps < 0:
             raise ValueError("breakout_buffer_bps must be finite and non-negative")
         for name in ("short_min_momentum_bps", "long_min_momentum_bps",
                      "max_spread_bps", "max_opposing_last_move_bps",
                      "max_opposing_acceleration_bps", "max_range_expansion",
-                     "min_shock_move_bps"):
+                     "min_shock_move_bps", "min_confirmed_reversal_bps"):
             value = getattr(self, name)
             if not isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
@@ -224,6 +228,28 @@ class IntegratedDecisionEngine:
 
         short_direction = 1 if short_momentum > 0 else -1 if short_momentum < 0 else 0
         long_direction = 1 if long_momentum > 0 else -1 if long_momentum < 0 else 0
+
+        # Require a run of consecutive opposing observations plus a minimum
+        # cumulative reversal before labelling a sustained reversal. This is
+        # distinct from the single-observation shock/exhaustion guards below.
+        reversal_ticks = list(self._ticks)[-(self.config.reversal_confirmation_ticks + 1):]
+        if long_direction and len(reversal_ticks) == self.config.reversal_confirmation_ticks + 1:
+            reversal_returns = [
+                (reversal_ticks[i].mid - reversal_ticks[i - 1].mid)
+                / reversal_ticks[i - 1].mid * 10_000
+                for i in range(1, len(reversal_ticks))
+            ]
+            cumulative_reversal_bps = (
+                (reversal_ticks[-1].mid - reversal_ticks[0].mid)
+                / reversal_ticks[0].mid * 10_000
+            )
+            if (all(move * long_direction < 0 for move in reversal_returns)
+                    and abs(cumulative_reversal_bps) >= self.config.min_confirmed_reversal_bps):
+                return self._decision(tick, "NO_TRADE",
+                    "Consecutive opposing observations confirm a sustained counter-move; waiting for a new trend structure.",
+                    0.0, short_momentum, long_momentum, short_persistence, long_persistence,
+                    spread_bps, "CONFIRMED_REVERSAL", True, behaviour)
+
         short_ok = (abs(short_momentum) >= self.config.short_min_momentum_bps
                     and abs(short_persistence) >= self.config.short_min_persistence
                     and short_direction * short_persistence > 0)
