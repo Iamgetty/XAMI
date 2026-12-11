@@ -1,10 +1,4 @@
-"""Incremental TickFeed history collector with overlap and request-budget guards.
-
-TickFeed currently documents a REST tick-history endpoint, not a push stream.
-This collector is caller-scheduled: each poll retrieves all recorded ticks in a
-bounded overlapping window, follows provider pagination exactly, and suppresses
-already-seen overlap observations without collapsing distinct same-ms ticks.
-"""
+"""Incremental TickFeed history collector with overlap and durable recovery."""
 from __future__ import annotations
 
 from collections import Counter, deque
@@ -15,6 +9,7 @@ from typing import Callable
 
 from app.data.approved_source_registry import ProviderEvent
 from app.data.tickfeed_adapter import TickFeedRESTAdapter
+from app.data.tickfeed_checkpoint import TickFeedCheckpointStore
 
 
 class TickFeedRateBudgetExceeded(RuntimeError):
@@ -33,13 +28,12 @@ class TickFeedPollResult:
 
 
 class TickFeedIncrementalCollector:
-    """Caller-driven REST collector; it does not create a background thread.
+    """Caller-driven REST collector; no timer or background worker is created.
 
-    The cursor intentionally overlaps prior source time to recover late-arriving
-    history. Exact (millisecond timestamp, bid, ask) multiplicities in the
-    overlap are remembered, so same-ms distinct quotes remain distinct. TickFeed
-    exposes no per-tick sequence ID, therefore an identical same-ms quote that
-    is inserted late cannot be distinguished perfectly from a replayed copy.
+    When a checkpoint store is configured, callers must archive every event in a
+    poll result and then call acknowledge_archived(result). This gives at-least-
+    once recovery: a crash before acknowledgement replays overlap rather than
+    advancing the durable cursor past data that may not have been archived.
     """
 
     def __init__(
@@ -51,6 +45,7 @@ class TickFeedIncrementalCollector:
         page_limit: int = 10_000,
         max_requests_per_minute: int = 90,
         clock: Callable[[], datetime] | None = None,
+        checkpoint_store: TickFeedCheckpointStore | None = None,
     ) -> None:
         if not callable(getattr(adapter, "fetch_tick_page", None)):
             raise TypeError("adapter must provide fetch_tick_page")
@@ -70,6 +65,21 @@ class TickFeedIncrementalCollector:
         self._floor = self._cursor
         self._seen: Counter[tuple[str, str, str]] = Counter()
         self._requests: deque[datetime] = deque()
+        self.checkpoint_store = checkpoint_store
+        self._pending_result: TickFeedPollResult | None = None
+        self._pending_state = None
+        self._checkpoint_identity = None
+        if checkpoint_store is not None:
+            identity = tuple(getattr(adapter, name, None) for name in ("provider", "feed_id", "instrument"))
+            if not all(isinstance(value, str) and value.strip() for value in identity):
+                raise ValueError("checkpointed adapters must expose provider, feed_id and instrument")
+            self._checkpoint_identity = identity
+            saved = checkpoint_store.load(provider=identity[0], feed_id=identity[1], instrument=identity[2])
+            if saved is not None:
+                self._cursor = saved["cursor"]
+                self._floor = saved["floor"]
+                self._seen = saved["seen"]
+                self._requests = deque(saved["requests"])
 
     @staticmethod
     def _validate_time(value: datetime, name: str) -> None:
@@ -78,11 +88,33 @@ class TickFeedIncrementalCollector:
 
     @staticmethod
     def _millisecond(value: datetime) -> datetime:
-        return value.astimezone(timezone.utc).replace(microsecond=(value.astimezone(timezone.utc).microsecond // 1000) * 1000)
+        utc = value.astimezone(timezone.utc)
+        return utc.replace(microsecond=(utc.microsecond // 1000) * 1000)
 
     @property
     def cursor(self) -> datetime:
         return self._cursor
+
+    @property
+    def pending_result(self) -> TickFeedPollResult | None:
+        """Unacknowledged poll; callers can retry its archival after a failure."""
+        return self._pending_result
+
+    def acknowledge_archived(self, result: TickFeedPollResult) -> None:
+        """Persist progress only after the caller has archived every returned event."""
+        if self.checkpoint_store is None:
+            raise RuntimeError("no checkpoint store is configured")
+        if result is not self._pending_result or self._pending_state is None:
+            raise ValueError("result is not the collector's pending poll")
+        provider, feed_id, instrument = self._checkpoint_identity
+        state = self._pending_state
+        self.checkpoint_store.save(
+            provider=provider, feed_id=feed_id, instrument=instrument,
+            cursor=state["cursor"], floor=state["floor"], seen=state["seen"],
+            requests=state["requests"],
+        )
+        self._pending_result = None
+        self._pending_state = None
 
     def _reserve_request(self, now: datetime) -> None:
         cutoff = now - timedelta(seconds=60)
@@ -100,6 +132,8 @@ class TickFeedIncrementalCollector:
 
     def poll_once(self, *, end_time: datetime | None = None) -> TickFeedPollResult:
         """Fetch one bounded source-time window, following all provider pages."""
+        if self.checkpoint_store is not None and self._pending_result is not None:
+            raise RuntimeError("archive and acknowledge the pending poll before polling again")
         now = self._clock()
         self._validate_time(now, "clock")
         now = self._millisecond(now)
@@ -117,9 +151,7 @@ class TickFeedIncrementalCollector:
             request_now = self._clock()
             self._validate_time(request_now, "clock")
             self._reserve_request(request_now.astimezone(timezone.utc))
-            page = self.adapter.fetch_tick_page(
-                since=page_start, end=end, limit=self.page_limit
-            )
+            page = self.adapter.fetch_tick_page(since=page_start, end=end, limit=self.page_limit)
             request_count += 1
             fetched.extend(page.events)
             if not page.truncated:
@@ -131,8 +163,6 @@ class TickFeedIncrementalCollector:
                 raise RuntimeError("TickFeed pagination cursor did not advance")
             page_start = next_start
 
-        # The provider returns chronological ticks. Suppress only multiplicities
-        # already observed in the overlapping portion; do not set-deduplicate.
         emitted: list[ProviderEvent] = []
         current_counts: Counter[tuple[str, str, str]] = Counter()
         previously_seen = self._seen.copy()
@@ -144,19 +174,24 @@ class TickFeedIncrementalCollector:
                 continue
             emitted.append(event)
 
-        # The current overlapping response becomes the new duplicate ledger.
-        # Keeping every observed multiplicity (not just newly emitted events)
-        # prevents the same old tick reappearing on every subsequent poll.
         next_cursor = max(self._cursor, end - self.overlap)
         cutoff = next_cursor - self.overlap
-        self._seen = Counter({
+        next_seen = Counter({
             signature: count for signature, count in current_counts.items()
             if datetime.fromisoformat(signature[0]) >= cutoff
         })
-        self._cursor = next_cursor
-        return TickFeedPollResult(
+        result = TickFeedPollResult(
             events=tuple(emitted), fetched_count=len(fetched),
             duplicate_overlap_count=len(fetched) - len(emitted),
             request_count=request_count, window_start=window_start,
             window_end=end, next_cursor=next_cursor,
         )
+        self._cursor = next_cursor
+        self._seen = next_seen
+        if self.checkpoint_store is not None:
+            self._pending_result = result
+            self._pending_state = {
+                "cursor": self._cursor, "floor": self._floor,
+                "seen": self._seen.copy(), "requests": tuple(self._requests),
+            }
+        return result
