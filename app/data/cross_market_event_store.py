@@ -116,11 +116,12 @@ class CrossMarketEventStore:
             db.execute("""CREATE TRIGGER IF NOT EXISTS cross_market_retention_log_no_delete
                 BEFORE DELETE ON cross_market_retention_purge_log
                 BEGIN SELECT RAISE(ABORT, 'cross_market_retention_purge_log is append-only'); END""")
+            db.execute('DROP TRIGGER IF EXISTS cross_market_events_no_delete')
             db.execute("""
                 CREATE TRIGGER IF NOT EXISTS cross_market_events_no_delete
                 BEFORE DELETE ON cross_market_raw_events
                 WHEN (SELECT active FROM cross_market_retention_purge_guard WHERE id=1) != 1
-                BEGIN SELECT RAISE(ABORT, 'cross_market_raw_events requires audited retention purge'); END
+                BEGIN SELECT RAISE(ABORT, 'cross_market_raw_events is append-only except audited retention purge'); END
             """)
 
     def append(
