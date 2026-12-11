@@ -228,3 +228,10 @@ C:\Python313\python.exe -m app.data.exness_collection_diagnostic --samples 20 --
 ```
 
 Interpretation limits: this measures only what the terminal history API returned during this short sample. It cannot prove complete tick capture, event cadence, original receive latency, upstream sequence continuity or rights to retain/use observations. Late arrivals beyond the configured overlap are not detectable. Timestamp/bid/ask multiplicity is used for overlap suppression because the exposed terminal records have no unique event ID. The largest observed gap is diagnostic, not proof of missing events or market inactivity. The diagnostic is for a future user-run terminal validation; no real collection was performed by adding this code.
+
+
+## Poll interruption and continuity-gap reporting
+
+Each successful incremental poll now records `poll_gap`: the elapsed source-query window between the current poll end and the preceding successful poll end. The paper intelligence bridge exposes this as `poll_gap_seconds` and sets `continuity_break=true` when the elapsed gap exceeds the collector's configured overlap horizon. The first successful poll has no prior gap and reports `continuity_break=false`.
+
+This is an explicit operational warning, not proof that market events were lost. The collector attempts to backfill the interval through MT5 history (including bounded range splitting), but the terminal may not provide complete history. The bridge remains paper-only; downstream consumers must treat a continuity break as a reason to withhold execution and inspect/revalidate the feed. This flag does not itself certify current quote freshness, calibrate source clocks, or guarantee that the engine's rolling state is safe for live execution.
