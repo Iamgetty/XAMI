@@ -53,7 +53,7 @@ class TickFeedRESTAdapter:
         base_url: str = "https://api.tickfeed.pro",
         timeout: float = 15.0,
         rights_evidence_ref: str,
-        rights_status: RightsStatus = "research_approved",
+        rights_status: RightsStatus,
         opener: Callable[..., Any] | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
