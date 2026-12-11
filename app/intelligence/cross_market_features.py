@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from math import isfinite
 from typing import Literal
 
 from app.intelligence.cross_market_replay import CrossMarketReplayResult
@@ -73,8 +74,12 @@ class CrossMarketFeatureBuilder:
         max_window_start_lag_seconds: float = 2.0,
         max_end_skew_seconds: float = 1.0,
     ) -> CrossMarketFeatureSnapshot:
-        if max_window_start_lag_seconds < 0 or max_end_skew_seconds < 0:
-            raise ValueError("alignment tolerances must be non-negative")
+        for value, name in (
+            (max_window_start_lag_seconds, "max_window_start_lag_seconds"),
+            (max_end_skew_seconds, "max_end_skew_seconds"),
+        ):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and non-negative")
         lineage_by_key = {}
         for item in replay.state_lineage:
             key = (item.provider, item.feed_id, item.instrument, item.market_type, item.contract_month)
