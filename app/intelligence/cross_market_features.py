@@ -7,6 +7,7 @@ USD/oz quote semantics. Futures and ETFs remain separate contextual inputs.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from app.intelligence.cross_market_replay import CrossMarketReplayResult
@@ -34,8 +35,8 @@ class CrossMarketSourceFeature:
     window_start_lag_seconds: float | None
     window_end_age_seconds: float | None
     observation_count: int
-    observed_at: object | None
-    received_at: object | None
+    observed_at: datetime | None
+    received_at: datetime | None
     source_event_ids: tuple[int, ...]
 
 
@@ -53,8 +54,8 @@ class XAUUSDCrossMarketAgreement:
 @dataclass(frozen=True, slots=True)
 class CrossMarketFeatureSnapshot:
     feature_version: str
-    event_time: object
-    availability_time: object
+    event_time: datetime
+    availability_time: datetime
     sources: tuple[CrossMarketSourceFeature, ...]
     xauusd_agreement: XAUUSDCrossMarketAgreement
     diagnostic_only: Literal[True] = True
@@ -115,7 +116,7 @@ class CrossMarketFeatureBuilder:
             and source.market_type in ("broker_cfd", "spot_otc")
             and source.currency.upper() == "USD" and source.quote_unit == "USD/oz"
             and source.window_start_lag_seconds is not None
-            and source.window_start_lag_seconds <= max_window_start_lag_seconds
+            and 0 <= source.window_start_lag_seconds <= max_window_start_lag_seconds
             and source.window_end_age_seconds is not None
             and source.window_end_age_seconds >= 0
         ]
