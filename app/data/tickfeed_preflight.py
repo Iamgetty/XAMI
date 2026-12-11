@@ -1,0 +1,101 @@
+"""Credential-safe, read-only TickFeed account preflight.
+
+Default checks use free endpoints only. --sample-tick makes one billable
+historical-tick request (one started 1,000-tick unit) and must be explicit.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+
+BASE_URL = "https://api.tickfeed.pro"
+
+
+class TickFeedPreflightError(RuntimeError):
+    pass
+
+
+def _get_json(path: str, api_key: str, *, params: dict[str, str] | None = None, timeout: float = 15.0):
+    query = f"?{urlencode(params)}" if params else ""
+    request = Request(
+        f"{BASE_URL}{path}{query}",
+        headers={
+            "X-API-Key": api_key,
+            "Accept": "application/json",
+            "User-Agent": "XAMI/0.1 TickFeed read-only preflight",
+        },
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read())
+            headers = response.headers
+    except HTTPError as exc:
+        # Never include headers, URL, response body or key in diagnostics.
+        raise TickFeedPreflightError(f"TickFeed HTTP {exc.code}") from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise TickFeedPreflightError(f"TickFeed transport failure: {type(exc).__name__}") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise TickFeedPreflightError("TickFeed returned invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise TickFeedPreflightError("TickFeed returned an unexpected response shape")
+    return payload, headers
+
+
+def run_preflight(*, api_key: str, sample_tick: bool = False) -> dict:
+    if not isinstance(api_key, str) or not api_key.strip():
+        raise ValueError("Set TICKFEED_API_KEY in the process environment")
+    usage, usage_headers = _get_json("/v1/usage", api_key)
+    symbols, _ = _get_json("/v1/symbols", api_key)
+    result = {
+        "status": "authenticated",
+        "provider": "TickFeed",
+        "execution_instrument": "XAUUSD",
+        "account_usage_response_fields": sorted(usage.keys()),
+        "balance_header_present": bool(usage_headers.get("X-Balance")),
+        "symbols_response_fields": sorted(symbols.keys()),
+        "xauusd_listed": "XAUUSD" in json.dumps(symbols).upper(),
+        "sample_tick_requested": False,
+        "sample_tick_count": 0,
+        "sample_tick_time": None,
+    }
+    if sample_tick:
+        page, headers = _get_json("/v1/ticks/XAUUSD", api_key, params={"limit": "1"})
+        ticks = page.get("ticks")
+        if page.get("symbol") != "XAUUSD" or not isinstance(ticks, list):
+            raise TickFeedPreflightError("TickFeed returned an invalid XAUUSD tick sample")
+        result.update({
+            "sample_tick_requested": True,
+            "sample_tick_count": len(ticks),
+            "sample_tick_time": ticks[0].get("time") if ticks else None,
+            "sample_request_cost_header": headers.get("X-Request-Cost"),
+        })
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--sample-tick", action="store_true",
+        help="make one billable historical XAUUSD tick request; default checks are free",
+    )
+    args = parser.parse_args()
+    try:
+        result = run_preflight(
+            api_key=os.environ.get("TICKFEED_API_KEY", ""),
+            sample_tick=args.sample_tick,
+        )
+    except (ValueError, TickFeedPreflightError) as exc:
+        print(json.dumps({"status": "failed", "error": str(exc)}, indent=2))
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
