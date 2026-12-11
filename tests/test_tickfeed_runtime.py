@@ -145,3 +145,57 @@ def test_stop_reports_timeout_for_inflight_poll_then_completes():
     snapshot = runtime.snapshot()
     assert snapshot.state is TickFeedRuntimeState.STOPPED
     assert not snapshot.thread_alive
+
+
+def test_run_once_serializes_manual_and_background_poll_cycles():
+    import threading
+
+    class GuardPipeline:
+        def __init__(self):
+            self.guard = threading.Lock()
+            self.entered = threading.Event()
+            self.release = threading.Event()
+            self.calls = 0
+            self.active = 0
+            self.max_active = 0
+
+        def collect_and_archive_once(self):
+            with self.guard:
+                self.calls += 1
+                self.active += 1
+                self.max_active = max(self.max_active, self.active)
+                if self.calls == 1:
+                    self.entered.set()
+            try:
+                if self.calls == 1:
+                    assert self.release.wait(2)
+                return SimpleNamespace(archived_event_ids=())
+            finally:
+                with self.guard:
+                    self.active -= 1
+
+    pipeline = GuardPipeline()
+    runtime = TickFeedRuntime(pipeline, clock=lambda: NOW)
+    first = threading.Thread(target=runtime.run_once)
+    second_started = threading.Event()
+
+    def second_cycle():
+        second_started.set()
+        runtime.run_once()
+
+    first.start()
+    assert pipeline.entered.wait(1)
+    second = threading.Thread(target=second_cycle)
+    second.start()
+    assert second_started.wait(1)
+    # The second caller is waiting for the cycle lock, not entering the shared
+    # collector while its first pending batch is still being archived.
+    assert pipeline.calls == 1
+    pipeline.release.set()
+    first.join(2)
+    second.join(2)
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert pipeline.calls == 2
+    assert pipeline.max_active == 1
+    assert runtime.snapshot().polls_succeeded == 2
