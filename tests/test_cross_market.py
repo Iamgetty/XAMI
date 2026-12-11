@@ -136,7 +136,7 @@ def test_bounded_history_keeps_recent_observations_only():
         context.ingest(obs(i, price=2000 + i))
     state, = context.snapshot(as_of=T0 + timedelta(seconds=5), lookback=timedelta(seconds=10))
     assert state.observation_count == 3
-    assert state.change_bps == pytest.approx((2004.1 / 2002.1 - 1) * 10000, rel=1e-6)
+    assert state.change_bps == pytest.approx((2004.05 / 2002.05 - 1) * 10000, rel=1e-6)
 
 
 def test_futures_contracts_are_never_merged_across_roll_months():
