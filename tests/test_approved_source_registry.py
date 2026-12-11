@@ -103,6 +103,27 @@ def test_retention_deadline_is_explicit_and_utc(tmp_path):
     grant_value = ingestor.authorize_use(event().observation, purpose="research", at=T0 + timedelta(seconds=1))
     assert ingestor.retention_deadline(grant_value, archived_at=T0) == T0 + timedelta(days=14)
 
+def test_indefinite_retention_has_no_deadline_and_survives_expiry_purge(tmp_path):
+    ingestor, store = service(tmp_path, grant(retention_days=None))
+    ingestor.archive(event(), ingested_at=T0 + timedelta(seconds=1))
+    stored, = list(store.iter_events_after_id("approved-vendor", "gold-ticks"))
+    assert stored.retention_expires_at is None
+    assert store.purge_expired(as_of=T0 + timedelta(days=36500)) == ()
+    stored_after_purge, = list(store.iter_events_after_id("approved-vendor", "gold-ticks"))
+    assert stored_after_purge.payload == event().payload
+
+
+def test_sqlite_registry_round_trips_indefinite_retention(tmp_path):
+    path = tmp_path / "indefinite-rights.sqlite"
+    first = SQLiteApprovedSourceRegistry(path)
+    first.register(grant(retention_days=None))
+    reopened = SQLiteApprovedSourceRegistry(path)
+    restored = reopened.authorize(
+        provider="approved-vendor", feed_id="gold-ticks", instrument="XAUUSD",
+        market_type="broker_cfd", purpose="archive", at=T0 + timedelta(seconds=1),
+    )
+    assert restored.retention_days is None
+
 
 @pytest.mark.parametrize("kwargs", [
     {"instruments": frozenset()},
