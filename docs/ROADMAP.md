@@ -384,3 +384,11 @@ Not started. Production hardening, monitoring/backups/DR, security review, stage
 - Intermediate CI runs #669–#671 exposed a missing test event attribute and the initial replay-cap regression setup; the test fixture was corrected. The final exact-head run #672 is green.
 - **Stage 1 remains open.** These changes close internal reliability gaps, not the external acceptance gates. Batch 1 still needs authenticated Exness desktop continuity/history and current contract/session verification plus written rights scope. Batch 2 still needs trusted source-clock calibration and real provider calendar validation. Batch 3 still needs exact evidence-backed supplier grants, secure credential configuration and an authorized real TickFeed sample/ingestion. Batch 4 still needs the unimplemented futures-curve/roll, ETF-session and macro-driver research/features, and approved-real-data ablation/untouched holdout validation. No real TickFeed data has been ingested; no supplier grants are populated for the actual user-approved feeds; no deployment or live trading is enabled.
 - PR #40 remains draft/unmerged. No merge or deployment is implied by this checkpoint.
+
+
+### Cross-market feature-window alignment correction (2026-12-12)
+
+- Fixed a false exclusion in `app/intelligence/cross_market_features.py`: a source whose first observation began slightly before the requested replay window was excluded even when its window overlapped the decision window within the configured alignment tolerance. Start-lag alignment now accepts either direction within the absolute tolerance; the separate end-time skew check and freshness gates remain in force.
+- Added a regression test proving two independent feeds with a one-second early window start can still qualify when the configured tolerance is two seconds.
+- Exact code/test head: `be6ec0de4c9d2d5555cee46cb520a8a86bbbc24e`. GitHub Actions XAMI CI run #676 passed: **538 passed, 1 existing Starlette/httpx deprecation warning**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48894536305.
+- This is a feature-alignment correctness fix only. Cross-market features remain diagnostic/shadow-only; no trade action is changed. Real provider data, supplier rights and external Stage 1 gates remain open.
