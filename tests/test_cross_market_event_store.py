@@ -147,3 +147,37 @@ def test_event_store_does_not_require_or_fake_exness_contract_identity(tmp_path)
                              contract_month="2026-12"), payload=b"future")
     store.append(observation(instrument="GLD", market_type="gold_etf"), payload=b"etf")
     assert {e.observation.instrument for e in store.iter_events_after_id("vendor-a", "feed-a")} == {"GCZ26", "GLD"}
+
+
+def test_retention_purge_removes_only_expired_payloads_and_keeps_audit(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "retention.sqlite")
+    expired = store.append(
+        observation(), payload=b"expired-payload",
+        retention_expires_at=T0 + timedelta(days=1),
+    )
+    active = store.append(
+        observation(i=1), payload=b"active-payload",
+        retention_expires_at=T0 + timedelta(days=2),
+    )
+    legacy_without_deadline = store.append(observation(i=2), payload=b"no-deadline")
+    assert store.purge_expired(as_of=T0 + timedelta(days=1)) == (expired,)
+    remaining = [event.event_id for event in store.iter_events_after_id("vendor-a", "feed-a")]
+    assert remaining == [active, legacy_without_deadline]
+    audit, = store.retention_purge_audit()
+    assert audit["event_id"] == expired
+    assert audit["payload_sha256"] == hashlib.sha256(b"expired-payload").hexdigest()
+    assert store.integrity_check() == ("ok",)
+
+
+def test_retention_purge_is_idempotent_and_unexpired_events_remain_immutable(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "retention-idempotent.sqlite")
+    event_id = store.append(
+        observation(), payload=b"not-yet-expired",
+        retention_expires_at=T0 + timedelta(days=2),
+    )
+    assert store.purge_expired(as_of=T0 + timedelta(days=1)) == ()
+    assert store.purge_expired(as_of=T0 + timedelta(days=1)) == ()
+    with sqlite3.connect(store.path) as db:
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            db.execute("DELETE FROM cross_market_raw_events WHERE event_id=?", (event_id,))
+    assert store.verify_event(event_id)
