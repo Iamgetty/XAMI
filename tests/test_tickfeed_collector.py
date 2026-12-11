@@ -58,13 +58,16 @@ def test_collector_deduplicates_replayed_overlap_by_multiplicity_not_timestamp()
     adapter = FakeAdapter([
         make_page(first),
         make_page(first + [event(150, 4200.12, 4200.22)]),
+        make_page(first + [event(150, 4200.12, 4200.22)]),
     ])
     collector = TickFeedIncrementalCollector(adapter, start_time=T0, clock=lambda: T0 + timedelta(seconds=1))
     one = collector.poll_once(end_time=T0 + timedelta(seconds=1))
     two = collector.poll_once(end_time=T0 + timedelta(seconds=2))
+    three = collector.poll_once(end_time=T0 + timedelta(seconds=3))
     assert len(one.events) == 2
     assert len(two.events) == 1
     assert two.events[0].observation.source_timestamp == T0 + timedelta(milliseconds=150)
+    assert len(three.events) == 0
 
 
 def test_collector_advances_cursor_across_quiet_period_and_enforces_budget():
