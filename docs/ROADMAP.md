@@ -396,7 +396,7 @@ Not started. Production hardening, monitoring/backups/DR, security review, stage
 
 ### Bounded event-time replay window (2026-12-12)
 
-- Fixed archive-growth behavior in `CrossMarketArchiveReplayer`: replay now reads only source events from the requested lookback through a bounded near-future horizon, rather than scanning every historical row from event ID zero. A long-lived feed therefore does not exhaust the per-window observation ceiling merely because its archive is old.
+- Fixed archive-growth behavior in `CrossMarketArchiveReplayer`: replay now reads only source events from (lookback + max_source_age) before event time through max_source_age after event time, rather than scanning every historical row from event ID zero. A long-lived feed therefore does not exhaust the per-window observation ceiling merely because its archive is old.
 - Added a SQLite index on provider/feed/source timestamp, a range iterator that retains late arrivals (it does not filter on receive time), and an indexed high-watermark lookup. Payload hashes are still verified for every candidate in the replay window; eligible events still require both event-time and availability-time cutoffs.
 - Future-event diagnostics are intentionally limited to the configured `max_source_age` horizon. Clock-offset and archive-order regression diagnostics now describe the bounded replay candidate window, not the entire lifetime archive. Older events outside the requested lookback cannot affect the reconstructed state.
 - Added a regression test with 20 older archived events plus eligible and near-future observations; the replay succeeds with a three-observation window cap and reports the full append high-watermark.
