@@ -8,6 +8,9 @@ It contains no network client and never invents supplier permissions.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+import sqlite3
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, Literal, Protocol
 
@@ -167,3 +170,59 @@ class ApprovedSourceIngestionService:
     @staticmethod
     def retention_deadline(grant: ApprovedSourceGrant, *, archived_at: datetime) -> datetime:
         return _utc(archived_at, "archived_at") + timedelta(days=grant.retention_days)
+
+
+class SQLiteApprovedSourceRegistry(ApprovedSourceRegistry):
+    """Restart-persistent, append-only supplier grant registry for staging."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = str(path)
+        self._grants = {}
+        with sqlite3.connect(self.path, timeout=30.0) as db:
+            db.execute('PRAGMA journal_mode = WAL')
+            db.execute('PRAGMA synchronous = FULL')
+            db.execute('''
+                CREATE TABLE IF NOT EXISTS approved_source_grants (
+                    provider TEXT NOT NULL, feed_id TEXT NOT NULL, market_type TEXT NOT NULL,
+                    instruments_json TEXT NOT NULL, purposes_json TEXT NOT NULL,
+                    rights_status TEXT NOT NULL, evidence_ref TEXT NOT NULL,
+                    approved_at TEXT NOT NULL, expires_at TEXT NOT NULL, retention_days INTEGER NOT NULL,
+                    PRIMARY KEY(provider, feed_id, market_type)
+                )
+            ''')
+            db.execute('''CREATE TRIGGER IF NOT EXISTS approved_grants_no_update
+                BEFORE UPDATE ON approved_source_grants
+                BEGIN SELECT RAISE(ABORT, 'approved_source_grants is append-only'); END''')
+            db.execute('''CREATE TRIGGER IF NOT EXISTS approved_grants_no_delete
+                BEFORE DELETE ON approved_source_grants
+                BEGIN SELECT RAISE(ABORT, 'approved_source_grants is append-only'); END''')
+            rows = db.execute('SELECT * FROM approved_source_grants').fetchall()
+        for row in rows:
+            grant = ApprovedSourceGrant(
+                provider=row[0], feed_id=row[1], market_type=row[2],
+                instruments=frozenset(json.loads(row[3])),
+                permitted_purposes=frozenset(json.loads(row[4])),
+                rights_status=row[5], evidence_ref=row[6],
+                approved_at=datetime.fromisoformat(row[7]),
+                expires_at=datetime.fromisoformat(row[8]), retention_days=row[9],
+            )
+            key = (grant.provider.casefold(), grant.feed_id.casefold(), grant.market_type)
+            self._grants[key] = grant
+
+    def register(self, grant: ApprovedSourceGrant) -> None:
+        if not isinstance(grant, ApprovedSourceGrant):
+            raise TypeError('grant must be an ApprovedSourceGrant')
+        key = (grant.provider.casefold(), grant.feed_id.casefold(), grant.market_type)
+        if key in self._grants:
+            raise ValueError('a grant already exists for this provider/feed/market type')
+        with sqlite3.connect(self.path, timeout=30.0) as db:
+            db.execute('''
+                INSERT INTO approved_source_grants VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                grant.provider, grant.feed_id, grant.market_type,
+                json.dumps(sorted(grant.instruments)),
+                json.dumps(sorted(grant.permitted_purposes)),
+                grant.rights_status, grant.evidence_ref, grant.approved_at.isoformat(),
+                grant.expires_at.isoformat(), grant.retention_days,
+            ))
+        self._grants[key] = grant
