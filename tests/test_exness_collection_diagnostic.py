@@ -2,8 +2,6 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
-import numpy as np
-
 from app.data.exness_collection_diagnostic import run_collection_diagnostic
 
 UTC = timezone.utc
@@ -128,10 +126,20 @@ def test_collection_diagnostic_rejects_full_batch_safety_ceiling():
 
 
 
-def test_collection_diagnostic_accepts_empty_numpy_history_array():
+class EmptyArrayLike:
+    """Minimal NumPy-like empty result whose truth value is ambiguous."""
+
+    def __len__(self):
+        return 0
+
+    def __bool__(self):
+        raise ValueError("the truth value of an empty array is ambiguous")
+
+
+def test_collection_diagnostic_accepts_empty_array_like_history_result():
     base = 1796904000000
     mt5 = FakeMT5(
-        responses=[np.array([], dtype=[] )],
+        responses=[EmptyArrayLike()],
         latest=[tick(base + 100), tick(base + 100)],
     )
     result = run_collection_diagnostic(
