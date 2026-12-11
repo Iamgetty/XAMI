@@ -93,3 +93,55 @@ def test_invalid_runtime_timing_is_rejected(kwargs):
 def test_runtime_requires_pipeline_contract():
     with pytest.raises(TypeError, match="collect_and_archive_once"):
         TickFeedRuntime(object())
+
+
+def test_background_runtime_start_is_idempotent_and_stops_cleanly():
+    import threading
+
+    class LoopPipeline:
+        def __init__(self):
+            self.started = threading.Event()
+            self.calls = 0
+
+        def collect_and_archive_once(self):
+            self.calls += 1
+            self.started.set()
+            return SimpleNamespace(archived_event_ids=())
+
+    pipeline = LoopPipeline()
+    runtime = TickFeedRuntime(pipeline, poll_interval_seconds=0.01, clock=lambda: NOW)
+    first = runtime.start()
+    second = runtime.start()
+    assert first.state is TickFeedRuntimeState.RUNNING
+    assert second.thread_alive
+    assert pipeline.started.wait(1)
+    assert runtime.stop(timeout=1)
+    snapshot = runtime.snapshot()
+    assert snapshot.state is TickFeedRuntimeState.STOPPED
+    assert not snapshot.thread_alive
+    assert snapshot.polls_succeeded >= 1
+
+
+def test_stop_reports_timeout_for_inflight_poll_then_completes():
+    import threading
+
+    class BlockingPipeline:
+        def __init__(self):
+            self.entered = threading.Event()
+            self.release = threading.Event()
+
+        def collect_and_archive_once(self):
+            self.entered.set()
+            self.release.wait(2)
+            return SimpleNamespace(archived_event_ids=())
+
+    pipeline = BlockingPipeline()
+    runtime = TickFeedRuntime(pipeline, poll_interval_seconds=0.01, clock=lambda: NOW)
+    runtime.start()
+    assert pipeline.entered.wait(1)
+    assert runtime.stop(timeout=0.01) is False
+    pipeline.release.set()
+    assert runtime.stop(timeout=1) is True
+    snapshot = runtime.snapshot()
+    assert snapshot.state is TickFeedRuntimeState.STOPPED
+    assert not snapshot.thread_alive
