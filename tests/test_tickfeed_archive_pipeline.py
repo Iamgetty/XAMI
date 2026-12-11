@@ -79,6 +79,38 @@ def test_pipeline_archives_through_rights_gate_then_acknowledges(tmp_path):
     assert restarted.cursor == T0 + timedelta(milliseconds=1950)
 
 
+def test_pipeline_prevalidates_entire_batch_before_writing(tmp_path):
+    path = tmp_path / "xami-prevalidation.sqlite"
+    store, ingestion = make_services(path)
+    checkpoint = TickFeedCheckpointStore(path)
+    valid = event(100, 4200.1)
+    unauthorized = event(200, 4200.2)
+    unauthorized = ProviderEvent(
+        GoldMarketObservation(
+            provider="TickFeed", feed_id="unregistered-feed", instrument="XAUUSD",
+            market_type="spot_otc", source_timestamp=unauthorized.observation.source_timestamp,
+            received_at=unauthorized.observation.received_at, bid=unauthorized.observation.bid,
+            ask=unauthorized.observation.ask, currency="USD", quote_unit="USD/troy_ounce",
+            rights_status="research_approved", rights_evidence_ref="tickfeed-written-approval",
+        ),
+        unauthorized.payload, unauthorized.content_type,
+    )
+    collector = TickFeedIncrementalCollector(
+        FakeAdapter([valid, unauthorized]), start_time=T0,
+        overlap=timedelta(milliseconds=50), checkpoint_store=checkpoint,
+        clock=lambda: T0 + timedelta(seconds=2),
+    )
+    pipeline = TickFeedArchivePipeline(
+        collector, ingestion, clock=lambda: T0 + timedelta(seconds=2),
+    )
+    import pytest
+    from app.data.approved_source_registry import SourceApprovalError
+    with pytest.raises(SourceApprovalError, match="no supplier grant"):
+        pipeline.collect_and_archive_once(end_time=T0 + timedelta(seconds=2))
+    assert list(store.iter_events_after_id("TickFeed", "tickfeed-rest-ticks")) == []
+    assert collector.pending_result is not None
+
+
 def test_pipeline_does_not_acknowledge_when_archive_fails_and_retries_pending(tmp_path):
     path = tmp_path / "xami.sqlite"
     store, ingestion = make_services(path)
@@ -92,6 +124,9 @@ def test_pipeline_does_not_acknowledge_when_archive_fails_and_retries_pending(tm
     class FailSecondArchive:
         def __init__(self):
             self.calls = 0
+
+        def validate_archive(self, item, *, ingested_at):
+            return ingestion.validate_archive(item, ingested_at=ingested_at)
 
         def archive(self, item, *, ingested_at):
             self.calls += 1
