@@ -1,0 +1,262 @@
+# XAMI delivery roadmap — engineering through post-launch
+
+**Canonical product outcome:** XAMI is an autonomous XAUUSD trading system. It continuously observes and learns from a rights-cleared, instrument-aware gold-market intelligence universe, independently decides BUY / SELL / NO_TRADE for XAUUSD, and—only after explicit live authorization—executes and manages positions through the user's Exness MT5 account. XAUUSD is the initial and only execution instrument. The user's broker symbol is `XAUUSDm`; internal instrument identity is `XAUUSD`.
+
+This roadmap is the single delivery sequence. Work is delivered in batches with a concrete artifact, tests and an exit gate. A batch is not complete merely because code exists: its acceptance criteria must pass. Provider permissions, real account checks and live activation are explicit external gates, not assumed engineering tasks.
+
+## Current baseline (verified 2026-12-11)
+
+Implemented foundations:
+- Causal, rule-based XAUUSD paper decision engine with BUY / SELL / NO_TRADE, multi-horizon confirmation, spread/conflict vetoes and existing causal breakout/reversal behaviour integration.
+- Exness MT5 read-only adapter, historical tick retrieval, overlap polling, collection diagnostics, checkpoint/restart support, and paper bridge to the decision engine. User-provided diagnostics identified the broker symbol as `XAUUSDm`; exact current account contract details still require terminal verification.
+- Provider/feed-isolated quote and raw-event pipeline, feed-health vetoes, CSV replay, provenance/hash and rights-gated cost-aware evaluation primitives.
+- Cross-market gold context foundation for separate CFD, spot/OTC, futures and ETF streams.
+- Append-only SQLite cross-market raw-event archive with provenance, rights evidence, original payload hashes and restart cursors.
+- Separate event-time and availability-time cutoffs in cross-market snapshots to reduce look-ahead leakage.
+- PR #40 exact head `6cb7e7aa551a9699d4214a68f952abc15c7e4942`; latest verified CI run #530: 425 passed, one existing Starlette/httpx deprecation warning.
+
+Not yet delivered or proven:
+- A real, rights-approved multi-market data source connected to XAMI.
+- Archive-to-context replay/synchronization and cross-market features connected to the XAUUSD decision engine.
+- Persistent live cross-market state/outcome learning and governed candidate-model refresh/promotion.
+- Empirical edge and robustness on approved real data, including untouched holdout.
+- Account-aware sizing, full MT5 order and position lifecycle, broker reconciliation and emergency controls.
+- Sustained paper/shadow operation, production operations/security review, live deployment or live trading.
+
+## Delivery batches
+
+### Batch 0 — Baseline freeze and engineering acceptance
+**Purpose:** establish one known, reproducible starting point before adding more systems.
+
+Deliver:
+- Re-read the current PR head, branch, CI and repository reference before each implementation batch.
+- Keep the product scope, data-rights rules, instrument identities and current limitations in this roadmap and `docs/PROJECT_REFERENCE.md`.
+- Run the full test suite against the exact code-bearing head; remove duplicate/obsolete paths only when proven safe.
+- Add a batch checklist and record commit, CI run, changed files and known limitations in PR #40.
+
+Exit gate:
+- Clean exact-head CI; no unreviewed changes or hidden live-order capability.
+- PR remains draft until the integrated product reaches its review gate. No merge/deploy implied.
+
+### Batch 1 — Exness MT5 data-path qualification
+**Purpose:** make the initial XAUUSD source dependable enough for research and later execution, without trading.
+
+Deliver:
+- Verify the authenticated terminal, server/account mode, exact `XAUUSDm` symbol and current contract specification (digits, point/tick size/value, contract size, volume min/max/step, currencies, trading mode and sessions).
+- Run bounded live-vs-history capture diagnostics; measure source timestamp behaviour, polling delay, duplicate/repeated timestamps, gaps, history availability and recovery after interruption.
+- Harden capture health states: healthy, warming, stale, disconnected, recovering, continuity break and invalid contract.
+- Persist approved observations and collector/engine recovery state with explicit commit ordering; expose completeness limitations and collection metrics.
+- Keep adapter read-only. No order methods or account mutations in this batch.
+
+Exit gate:
+- Repeatable collection/restart tests pass and a real terminal sample is inspected.
+- Data quality and Exness data-retention/model-development rights are documented in writing or the permitted-use boundary is explicitly limited.
+- A short diagnostic is not called lossless capture or proof of millisecond cadence.
+
+External dependency: user must have access to the authenticated Exness MT5 desktop terminal for the real terminal check; never request passwords or one-time codes in chat.
+
+### Batch 2 — Multi-market archive replay and causal synchronization
+**Purpose:** turn stored observations into deterministic, restartable event-time context.
+
+Deliver:
+- Add archive readers/replay orchestration for the cross-market SQLite store with durable cursors and restart-safe recovery.
+- Synchronize each market stream against each XAUUSD decision using both source/event time and receive/availability time.
+- Add source clock-quality/offset diagnostics, session calendars, stale/future/late-event policy, bounded buffering, duplicate/correction handling and continuity-gap flags.
+- Preserve provider, feed, instrument, market type, currency, quote unit, contract month, source timestamp and receive timestamp throughout.
+- Enforce per-instrument and per-provider separation; futures rolls remain separate contracts.
+- Produce deterministic replay output and audit which exact observations were eligible for each decision.
+
+Exit gate:
+- Replaying the same archived inputs produces identical eligible observations/features after restart.
+- Tests prove no future-event or late-arrival look-ahead, no stale forward-fill, no cross-instrument absolute-price comparison and no futures-roll blending.
+- Invalid clock quality or missing provenance fails closed.
+
+### Batch 3 — Approved real-data source onboarding
+**Purpose:** connect a broader gold-market universe only when rights and technical behaviour are verified.
+
+Delivery order:
+1. Exness XAUUSDm as the execution quote and first reference stream, within confirmed data-use rights.
+2. One independent provider-specific XAUUSD/spot-OTC or CFD source, selected only after written approval for retention, research, model training, derived features, backtesting, cloud processing and the intended deployment.
+3. Additional CFD/spot sources only when they add independent, documented coverage.
+4. COMEX GC/MGC futures with exact contract month, expiry and roll metadata.
+5. Gold ETFs (e.g. GLD/IAU) with exchange session, currency and corporate-action/calendar context.
+6. Related drivers (DXY, Treasury/real yields, silver/other precious metals and timestamped macro/geopolitical events) as separate contextual data classes.
+
+Deliver:
+- One adapter per approved source with schema/version contract, authentication via secret store, rate limits, retry/backoff, pagination/history, health metrics and provider-specific error handling.
+- Preserve original bytes where permitted, licence evidence, provenance and corrections.
+- Contract tests with provider samples, replay fixtures and source outage simulations.
+- A source registry with rights status, approved purposes, retention limit, geography, user/display constraints and review date.
+
+Exit gate:
+- No adapter is enabled for persistent research/training until written rights and an authorized sample are reviewed.
+- At least one independent secondary source passes schema, timestamp, gap, duplicate, correction and freshness checks.
+- If a provider cannot grant the required rights, it is rejected; no silent substitution or scraping.
+
+### Batch 4 — Cross-market features and decision-engine integration
+**Purpose:** make the wider market universe materially inform XAUUSD decisions without treating unlike instruments as one tape.
+
+Deliver:
+- Build causal, instrument-aware features: within-source returns, spread/liquidity proxies where valid, volatility/regime, source agreement/disagreement, lead/lag candidates, futures curve/roll context, ETF session-aware movement and driver context.
+- Normalize returns and units only where mathematically and economically justified; never compare raw CFD, OTC, futures and ETF price levels.
+- Attach feature provenance, freshness, confidence/quality and missing-source state to each XAUUSD decision snapshot.
+- Integrate features behind configurable, independently testable gates; start as shadow-only context before allowing any feature to alter paper decisions.
+- Add feature ablation and source-outage tests to prove that bad or missing secondary feeds cannot force a directional trade.
+
+Exit gate:
+- Every decision can be reconstructed from its exact source observations and feature versions.
+- Cross-market features improve or at least do not degrade out-of-sample decision quality and risk; otherwise they remain diagnostic-only.
+- Stale, conflicting, unlicensed or low-quality context causes abstention or is excluded.
+
+### Batch 5 — Persistent live learning and outcome ledger
+**Purpose:** continuously update XAMI's market understanding and learn from verified results across restarts.
+
+Deliver:
+- Persist causal feature/state updates and decision snapshots as events arrive.
+- Add a durable decision ledger linking input event IDs, feature versions, model/config version, decision, risk vetoes and timestamps.
+- Add an outcome ledger for subsequent price path, simulated fills initially, and later broker-confirmed fills, fees, spread, slippage, financing and realized P&L.
+- Add labels only after their outcome horizon has elapsed; enforce label availability time to prevent leakage.
+- Recover learner state after restart from committed events/checkpoints; handle corrections and late data without rewriting historical decisions.
+- Track source quality, drift, missingness, calibration and outcome distributions.
+
+Exit gate:
+- Restart/replay yields consistent state and a full audit chain from source event to decision to outcome.
+- No future label, synthetic fill or unapproved feed enters a real-data training set.
+- Live state/feature adaptation is continuous, but active model weights are not blindly mutated on every tick.
+
+### Batch 6 — Governed continuous model learning
+**Purpose:** let models improve continuously without allowing uncontrolled online updates to risk live capital.
+
+Deliver:
+- Separate immutable active model from candidate models and version all training data, features, parameters and code.
+- Train/refresh candidates on approved chronological data; use walk-forward folds and a final untouched holdout.
+- Run candidates in shadow/canary beside the active decision policy; compare prediction quality, calibration, trade frequency, drawdown, tail loss, turnover and net performance after realistic costs.
+- Add drift and data-quality triggers, minimum sample requirements, promotion criteria, human-auditable approval, rollback and kill-switch integration.
+- Support online/nearline adaptation only inside explicit safety envelopes; preserve reproducible snapshots and training lineage.
+
+Exit gate:
+- A candidate cannot promote unless it beats pre-registered risk-adjusted criteria on unseen chronological data and passes stability, cost and tail-risk checks.
+- Failed candidates are rejected automatically; rollback to the last approved model is tested.
+- No model claims predictive accuracy or profitability from synthetic data alone.
+
+### Batch 7 — Real-data strategy validation
+**Purpose:** establish whether XAMI has a repeatable, cost-aware trading edge before execution is enabled.
+
+Deliver:
+- Build an event-driven backtest using approved real bid/ask/tick data, correct event timing, realistic spread, commissions, slippage, latency, financing and execution constraints.
+- Include walk-forward training/validation, untouched holdout, multiple market regimes, news/volatility periods and source outages.
+- Test baselines, ablations, sensitivity, parameter stability, trade clustering, risk of ruin, drawdown duration and tail scenarios.
+- Use realistic MT5 contract specifications and volume rounding; no optimistic midpoint-only fills.
+- Publish reproducible reports with data hashes, sample coverage, assumptions, limitations and model version.
+
+Exit gate:
+- Predefined minimum sample and coverage thresholds are met.
+- Positive net expectancy is not sufficient alone: risk, drawdown, tail loss, stability and cost sensitivity must satisfy pre-agreed thresholds.
+- Independent review signs off the validation report. If it fails, return to research; do not progress to live orders.
+
+### Batch 8 — Risk engine and execution architecture (demo only)
+**Purpose:** build safe autonomous trade operations, first against an Exness demo account.
+
+Deliver:
+- Account-aware risk sizing from verified equity/balance, exposure, margin, stop distance, volatility, contract/tick values and costs.
+- Hard limits: per-trade risk, daily loss, total drawdown, open positions, aggregate exposure, leverage/margin headroom, spread, slippage and trading hours.
+- Deterministic order state machine: intent, pre-trade validation, submit, accepted/rejected, partial fill, filled, cancel/replace, timeout/unknown and reconciliation.
+- Position lifecycle: protective SL/TP, trailing/exit logic, partial close policy if justified, max holding/time stops and restart recovery.
+- Broker reconciliation of local intents/positions against MT5 orders, deals and positions; idempotency and duplicate-order protection.
+- Kill switch, disconnect/stale-data veto, safe shutdown and manual recovery controls.
+- Keep live account routing disabled; use demo or isolated test environment first.
+
+Exit gate:
+- All order/position state transitions and failure paths are tested against demo.
+- No unprotected position can be opened; unknown order outcomes trigger reconciliation rather than duplicate submission.
+- Risk limits are enforced server-side/in the execution boundary, not merely in the model prompt or UI.
+
+### Batch 9 — Autonomous paper and demo soak
+**Purpose:** prove the complete loop operates without babysitting before any real capital.
+
+Deliver:
+- Run end-to-end continuous operation: data ingestion → synchronization → features → decision → risk → simulated/demo execution → position management → reconciliation → outcome ledger → learner evaluation.
+- Add operational dashboards/alerts for feed freshness, source disagreement, decisions, orders, positions, risk, P&L, drift, model version and failures.
+- Exercise disconnects, terminal restart, host restart, stale/future timestamps, data gaps, duplicate events, broker rejections, partial fills, rate limits, clock shifts and kill switch.
+- Run long enough to cover representative sessions/regimes; set the soak duration and minimum event/trade count before starting.
+- Produce daily audit and incident summaries; no automatic promotion to live.
+
+Exit gate:
+- Pre-agreed soak duration and minimum sample complete without unresolved critical incident.
+- Recovery, reconciliation, kill-switch and risk-limit drills pass.
+- Demo outcomes and paper results remain within validation bounds; model promotion/rollback works.
+- Independent safety review approves the release candidate.
+
+### Batch 10 — Production readiness and controlled deployment
+**Purpose:** make the system supportable, secure and recoverable in production.
+
+Deliver:
+- Production architecture, least-privilege secrets, encryption, access controls, audit retention, backup/restore, monitoring, alert routing and incident runbooks.
+- Secure MT5 terminal/host operation, process supervision, resource limits, network allowlists where practical, patching and dependency/security scanning.
+- Database migrations, backup restore tests, deployment rollback, health checks, clock synchronization and disaster recovery.
+- Operational playbooks for broker outage, data provider outage, model drift, abnormal P&L, credential compromise and emergency stop.
+- Separate research, demo and live environments with hard credential and order-routing boundaries.
+
+Exit gate:
+- Security, operational and recovery checklists signed off.
+- Restore and rollback drills pass; no critical/high unresolved findings.
+- Live secrets and live order routing are absent from research/demo environments.
+- Release candidate, model version, risk policy and exact deployment commit are frozen and auditable.
+
+### Batch 11 — Live launch authorization and staged activation
+**Purpose:** activate real-money autonomy only with explicit authorization and hard limits.
+
+Pre-launch checklist:
+- Approved data rights for every source used in production inference/learning.
+- Verified Exness account, `XAUUSDm` contract specification, symbol permissions, trading hours and account currency.
+- Approved model, validation report, risk policy, max exposure and loss limits.
+- Successful demo soak, recovery/reconciliation drills, kill-switch test and independent review.
+- User explicitly authorizes live trading and the initial capital/risk envelope.
+
+Launch sequence:
+1. Deploy with order routing disabled and verify production health.
+2. Enable read-only production observation and decision shadowing.
+3. Enable tightly capped live execution only after explicit user approval.
+4. Start with conservative exposure and strict daily loss/position caps; monitor every order and reconciliation result.
+5. Expand limits only after a separately reviewed performance and safety checkpoint.
+
+Exit gate:
+- Every live action is auditable and broker-reconciled.
+- Any stale feed, unknown order state, risk breach, reconciliation mismatch or kill-switch event halts new entries and enters the defined safe state.
+- No automatic scale-up based solely on a short profitable run.
+
+### Batch 12 — Post-launch stabilization and continuous operations
+**Purpose:** keep the live system safe, measurable and improving after launch.
+
+Deliver:
+- Daily monitoring of source quality, decision distribution, execution quality, slippage, costs, exposure, P&L, drawdown, drift and model health.
+- Weekly performance/risk review and monthly model/data-rights/security review.
+- Candidate model updates remain shadowed and gated; promotion requires the same validation and rollback checks as pre-launch.
+- Track provider outages, licence changes, API/schema changes, broker contract changes and MT5 terminal updates.
+- Maintain incident log, postmortems, versioned releases, rollback capability and periodic kill-switch/recovery drills.
+- Reassess whether each secondary source adds independent predictive value; remove sources that are unreliable, redundant or no longer licensed.
+- Add new gold-market sources only through the same rights, identity, quality and validation gates.
+
+Exit gate:
+- Continuous operation remains within the approved risk envelope.
+- No model/data/provider change reaches live decisions without its required tests and approval.
+- Regular reviews can suspend a source, model or the entire execution system without losing auditability.
+
+## Cross-batch rules
+
+1. **One execution instrument initially:** XAUUSD only; Exness broker symbol `XAUUSDm`. Other gold markets are intelligence/context, not new execution products.
+2. **Rights before ingestion:** API access is not a licence for retention, research, model training, derived features, cloud processing or commercialization.
+3. **Causality always:** event time and availability time both matter. Never use future events or labels in historical decisions.
+4. **No fabricated global gold tape:** keep provider/instrument/session/contract identity. Do not compare incompatible absolute prices or forward-fill closed markets.
+5. **Learning is governed:** continuous state updates and outcome capture are required; model-weight promotion is versioned, tested, shadowed and reversible.
+6. **Fail closed:** stale/disconnected feeds, unknown broker state, risk breach or reconciliation mismatch means no new entry.
+7. **No false completion claims:** code, synthetic tests, real-data qualification, profitability validation, demo readiness and live launch are separate statuses.
+8. **No live activation without explicit user authorization.**
+
+## Immediate next batch
+
+Start **Batch 2** from the current verified baseline: implement archive-to-context replay with event-time/availability-time synchronization and deterministic recovery. Do not add another vendor adapter yet. In parallel, keep Batch 1's real Exness terminal and rights qualification as a clearly tracked external gate; continue with offline engineering while desktop access is unavailable.
+
+## Release status
+
+As of 2026-12-11, XAMI is in research/paper-engineering stage. The existing PR #40 is still draft and unmerged. The cross-market archive and alignment primitives are implemented and CI-tested, but they are not integrated into the decision engine. No approved secondary data source, validated real-data trading edge, autonomous order/position lifecycle, production deployment or live launch is claimed.
