@@ -236,6 +236,15 @@ class MT5IncrementalTickCollector:
         self._emitted_counts = counts
         self._totals = totals
 
+    def rollback_to_checkpoint(self, state: dict) -> None:
+        """Restore a previously exported state after an uncommitted downstream handoff."""
+        self._last_poll_end = None
+        self._latest_source_timestamp = None
+        self._emitted_counts = Counter()
+        self._last_metrics = None
+        self._totals = MT5CollectionTotals()
+        self.restore_checkpoint(state)
+
     def save_checkpoint(self, store: "MT5CheckpointStore") -> None:
         """Persist state after downstream processing has committed."""
         store.save(feed_id=self.source.feed_id, symbol=self.source.symbol,
