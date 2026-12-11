@@ -93,6 +93,27 @@ def test_identical_payload_without_provider_event_id_remains_distinct(tmp_path):
     assert len(list(store.iter_events_after_id("vendor-a", "feed-a"))) == 2
 
 
+def test_concurrent_provider_event_retries_resolve_to_one_archived_row(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    store = CrossMarketEventStore(tmp_path / "concurrent-identity.sqlite")
+    event = observation()
+    barrier = Barrier(8)
+
+    def append_same_event(_):
+        barrier.wait(timeout=5)
+        return store.append(event, payload=b"same-provider-event", source_event_id="evt-concurrent")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        event_ids = list(pool.map(append_same_event, range(8)))
+
+    assert len(set(event_ids)) == 1
+    rows = list(store.iter_events_after_id("vendor-a", "feed-a"))
+    assert len(rows) == 1
+    assert rows[0].source_event_id == "evt-concurrent"
+
+
 def test_late_arrival_is_retained_in_append_order_not_silently_reordered(tmp_path):
     store = CrossMarketEventStore(tmp_path / "late.sqlite")
     later = store.append(observation(2), payload=b"later")
