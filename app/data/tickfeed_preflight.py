@@ -1,7 +1,8 @@
 """Credential-safe, read-only TickFeed account preflight.
 
-Default checks use free endpoints only. --sample-tick makes one billable
-historical-tick request (one started 1,000-tick unit) and must be explicit.
+Default checks use free account/symbol endpoints. --live-price checks the live
+XAUUSD quote endpoint. --sample-tick makes one billable historical-tick
+request (one started 1,000-tick unit) and must be explicit.
 """
 from __future__ import annotations
 
@@ -47,7 +48,7 @@ def _get_json(path: str, api_key: str, *, params: dict[str, str] | None = None, 
     return payload, headers
 
 
-def run_preflight(*, api_key: str, sample_tick: bool = False) -> dict:
+def run_preflight(*, api_key: str, sample_tick: bool = False, live_price: bool = False) -> dict:
     if not isinstance(api_key, str) or not api_key.strip():
         raise ValueError("Set TICKFEED_API_KEY in the process environment")
     usage, usage_headers = _get_json("/v1/usage", api_key)
@@ -60,10 +61,38 @@ def run_preflight(*, api_key: str, sample_tick: bool = False) -> dict:
         "balance_header_present": bool(usage_headers.get("X-Balance")),
         "symbols_response_fields": sorted(symbols.keys()),
         "xauusd_listed": "XAUUSD" in json.dumps(symbols).upper(),
+        "live_price_requested": False,
+        "live_price": None,
         "sample_tick_requested": False,
         "sample_tick_count": 0,
         "sample_tick_time": None,
     }
+    if live_price:
+        quote, _ = _get_json("/v1/price/XAUUSD", api_key)
+        bid, ask = quote.get("bid"), quote.get("ask")
+        if (
+            quote.get("symbol") != "XAUUSD"
+            or isinstance(bid, bool) or not isinstance(bid, (int, float))
+            or isinstance(ask, bool) or not isinstance(ask, (int, float))
+            or bid <= 0 or ask < bid
+            or not isinstance(quote.get("tick_time"), str)
+        ):
+            raise TickFeedPreflightError("TickFeed returned an invalid live XAUUSD quote")
+        age = quote.get("age_seconds")
+        if isinstance(age, bool) or not isinstance(age, (int, float)) or age < 0:
+            raise TickFeedPreflightError("TickFeed returned an invalid live quote age")
+        result["live_price_requested"] = True
+        result["live_price"] = {
+            "symbol": "XAUUSD",
+            "bid": bid,
+            "ask": ask,
+            "spread": quote.get("spread"),
+            "tick_time": quote["tick_time"],
+            "age_seconds": age,
+            "freshness": quote.get("freshness"),
+            "market_open": quote.get("market_open"),
+            "source": quote.get("source"),
+        }
     if sample_tick:
         page, headers = _get_json("/v1/ticks/XAUUSD", api_key, params={"limit": "1"})
         ticks = page.get("ticks")
@@ -81,6 +110,10 @@ def run_preflight(*, api_key: str, sample_tick: bool = False) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--live-price", action="store_true",
+        help="check the live XAUUSD quote endpoint",
+    )
+    parser.add_argument(
         "--sample-tick", action="store_true",
         help="make one billable historical XAUUSD tick request; default checks are free",
     )
@@ -89,6 +122,7 @@ def main() -> int:
         result = run_preflight(
             api_key=os.environ.get("TICKFEED_API_KEY", ""),
             sample_tick=args.sample_tick,
+            live_price=args.live_price,
         )
     except (ValueError, TickFeedPreflightError) as exc:
         print(json.dumps({"status": "failed", "error": str(exc)}, indent=2))
