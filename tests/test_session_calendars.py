@@ -9,9 +9,9 @@ from app.intelligence.session_calendars import MarketSessionClosed, TickFeedMeta
 NY = ZoneInfo("America/New_York")
 
 
-def observation(local_time, *, provider="tickfeed", instrument="XAUUSD", market_type="spot_otc"):
+def observation(local_time, *, provider="tickfeed", instrument="XAUUSD", market_type="spot_otc", contract_month=None):
     return GoldMarketObservation(
-        provider=provider, feed_id="tickfeed-xauusd", instrument=instrument, market_type=market_type,
+        provider=provider, feed_id="tickfeed-xauusd", instrument=instrument, market_type=market_type,\n        contract_month=contract_month,
         source_timestamp=local_time.astimezone(timezone.utc),
         received_at=local_time.astimezone(timezone.utc),
         bid="2000.00", ask="2000.10", currency="USD", quote_unit="USD/oz",
@@ -65,4 +65,4 @@ def test_calendar_rejects_wrong_provider_or_instrument_class():
     with pytest.raises(ValueError, match="provider=tickfeed"):
         calendar(observation(at, provider="other"))
     with pytest.raises(ValueError, match="spot/OTC XAUUSD"):
-        calendar(observation(at, market_type="gold_future", instrument="GCZ26"))
+        calendar(observation(at, market_type="gold_future", instrument="GCZ26", contract_month="2026-12"))
