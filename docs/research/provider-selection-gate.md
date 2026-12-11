@@ -84,3 +84,18 @@ Official references:
 - Terms of Service, especially sections 5 and 8: https://tickfeed.pro/terms
 
 No TickFeed account, API key, paid credit, dataset download or integration has been created. No secondary source is approved yet.
+
+
+## TickFeed technical and licence re-check (2026-12-11)
+The current official developer guide adds the following technical details:
+- XAUUSD REST tick-history pages return up to 10,000 observations, oldest-first, with millisecond UTC timestamps; multiple quotes may share one millisecond and there is no sub-millisecond timestamp, sequence number or tick ID. Preserve response order and row position; do not deduplicate solely by timestamp.
+- The provider describes this as every bid/ask change in its own upstream-recorded history, with roughly six rolling months available. It is a provider-specific OTC quote stream, not a consolidated tape.
+- The guide describes its tick clock as an upstream trading-server clock converted from UTC+2/UTC+3, with the API server NTP-synchronized. Its age_seconds is calculated from API server time; this is useful clock metadata but still requires empirical comparison against XAMI's local receive clock and independent clock synchronization.
+- REST/MCP are documented; a dedicated push/WebSocket tick stream is not established. The latest-price endpoint labels quotes fresh up to 120 seconds, which is not a millisecond live-delivery guarantee.
+- Rate limit is 120 requests/minute/account; tick history costs one billing unit per started 1,000 returned ticks. The current guide lists $0.002 per unit, but prices can change.
+
+The Terms of Service licence use within the customer's own software, trading systems, research, analysis and AI applications, and incidental display of derived charts/results. They prohibit raw-data redistribution and competing data services without written permission. They do not explicitly resolve raw-data retention duration, model training/parameter fitting, cloud/subprocessor processing, multi-user hosted access, or use of the resulting model in a commercial XAMI service. Upstream source identity is not published in the developer guide.
+
+**Decision remains: technical lead, not approved.** Before any account creation, paid request, data ingestion or adapter implementation, obtain written confirmation covering (1) raw and normalized data retention/archive rights and deletion obligations, (2) model training/parameter fitting and derived feature retention, (3) cloud processing and hosting, (4) multi-user access and future commercial deployment of model outputs, (5) permission to combine with Exness data, and (6) upstream rights/authority for these grants. Then obtain an authorized sample and validate tick identity, same-millisecond ordering, pagination, corrections, gaps, freshness, clocks and actual cadence. No TickFeed account, key, paid credit or sample has been acquired.
+
+Official references: https://tickfeed.pro/terms and https://tickfeed.pro/developer-guide.
