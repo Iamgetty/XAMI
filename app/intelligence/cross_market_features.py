@@ -139,7 +139,7 @@ class CrossMarketFeatureBuilder:
             and source.market_type in ("broker_cfd", "spot_otc")
             and source.currency.upper() == "USD" and source.quote_unit == "USD/oz"
             and source.window_start_lag_seconds is not None
-            and 0 <= source.window_start_lag_seconds <= max_window_start_lag_seconds
+            and abs(source.window_start_lag_seconds) <= max_window_start_lag_seconds
             and source.window_end_age_seconds is not None
             and source.window_end_age_seconds >= 0
         ]
