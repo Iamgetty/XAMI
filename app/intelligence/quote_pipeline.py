@@ -97,7 +97,14 @@ class QuoteIntelligencePipeline:
                        f"{health.last_issue or 'feed is not healthy'}.",
                 score=0.0,
             )
-        elif health.last_delivery_latency is None or health.last_delivery_latency > self.max_decision_latency:
+        elif health.last_delivery_latency is None:
+            decision = replace(
+                decision,
+                action="NO_TRADE",
+                reason="Feed-health veto: provider source clock is not aligned; delivery latency is unknown.",
+                score=0.0,
+            )
+        elif health.last_delivery_latency > self.max_decision_latency:
             decision = replace(
                 decision,
                 action="NO_TRADE",
