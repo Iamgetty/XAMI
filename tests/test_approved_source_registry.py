@@ -52,6 +52,7 @@ def test_archive_requires_exact_registered_grant_and_preserves_original_payload(
     assert stored.payload == provider_event.payload
     assert stored.source_event_id == "event-1"
     assert stored.observation.rights_evidence_ref == "supplier-approval-ref-001"
+    assert stored.retention_expires_at == T0 + timedelta(seconds=1, days=14)
 
 
 def test_unregistered_supplier_feed_or_market_type_fails_closed(tmp_path):
@@ -154,3 +155,11 @@ def test_sqlite_registry_rejects_duplicate_grant_after_restart(tmp_path):
     reopened = SQLiteApprovedSourceRegistry(path)
     with pytest.raises(ValueError, match='already exists'):
         reopened.register(grant())
+
+def test_idempotent_supplier_event_retry_does_not_extend_retention(tmp_path):
+    ingestor, store = service(tmp_path)
+    first = ingestor.archive(event(), ingested_at=T0 + timedelta(seconds=1))
+    retry = ingestor.archive(event(), ingested_at=T0 + timedelta(days=2))
+    assert retry == first
+    stored, = list(store.iter_events_after_id("approved-vendor", "gold-ticks"))
+    assert stored.retention_expires_at == T0 + timedelta(seconds=1, days=14)
