@@ -175,3 +175,39 @@ def test_repeated_terminal_failures_do_not_advance_cursor_and_recovery_resets_en
     assert "Warming up" in recovered.decisions[0].reason
     assert collector.totals.successful_polls == 2
     assert collector.totals.failed_polls == 2
+
+
+
+def test_failed_engine_batch_rolls_back_collector_and_engine_atomically(monkeypatch):
+    bridge, collector = make_bridge([[
+        quote(1796904009100), quote(1796904009200), quote(1796904009300)
+    ]])
+    original_update = __import__(
+        "app.intelligence.decision_engine", fromlist=["IntegratedDecisionEngine"]
+    ).IntegratedDecisionEngine.update
+    calls = {"count": 0}
+
+    def fail_on_second(self, tick):
+        calls["count"] += 1
+        if calls["count"] == 2:
+            raise RuntimeError("synthetic engine processing failure")
+        return original_update(self, tick)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "app.intelligence.decision_engine.IntegratedDecisionEngine.update",
+            fail_on_second,
+        )
+        with pytest.raises(RuntimeError, match="synthetic engine processing failure"):
+            bridge.poll_once(end=START + timedelta(seconds=10))
+
+    assert collector.last_poll_end is None
+    assert collector.totals.successful_polls == 0
+    assert bridge.last_processed_timestamp is None
+    assert bridge.engine._last_timestamp is None
+
+    # A retry sees the same complete batch rather than a silently consumed cursor.
+    retry = bridge.poll_once(end=START + timedelta(seconds=10))
+    assert len(retry.decisions) == 3
+    assert collector.last_poll_end == START + timedelta(seconds=10)
+    assert bridge.last_processed_timestamp == retry.decisions[-1].observed_at
