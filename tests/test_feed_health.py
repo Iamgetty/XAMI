@@ -9,6 +9,7 @@ T0 = datetime(2026, 3, 1, 12, 0, 0, tzinfo=UTC)
 
 
 def monitor(**kwargs):
+    kwargs.setdefault("source_clock_offset", timedelta(0))
     result = FeedHealthMonitor(**kwargs)
     result.register_feed("provider-a", "gold")
     return result
@@ -135,3 +136,31 @@ def test_naive_observation_timestamps_are_rejected():
             source_timestamp=datetime(2026, 3, 1),
             received_at=T0,
         )
+
+
+def test_unaligned_source_clock_does_not_claim_delivery_latency_or_degrade_feed():
+    health = FeedHealthMonitor()
+    health.register_feed("provider-a", "gold")
+    result = health.observe(
+        "provider-a", "gold",
+        source_timestamp=T0 + timedelta(milliseconds=650),
+        received_at=T0,
+    )
+    assert result.source_clock_aligned is False
+    assert result.last_delivery_latency is None
+    assert result.max_delivery_latency is None
+    assert result.status is FeedHealthStatus.HEALTHY
+
+
+def test_source_clock_offset_is_applied_before_delivery_latency_classification():
+    health = monitor(
+        source_clock_offset=timedelta(milliseconds=-650),
+        max_delivery_latency=timedelta(milliseconds=100),
+    )
+    result = health.observe(
+        "provider-a", "gold",
+        source_timestamp=T0 + timedelta(milliseconds=650),
+        received_at=T0 + timedelta(milliseconds=50),
+    )
+    assert result.last_delivery_latency == timedelta(milliseconds=50)
+    assert result.status is FeedHealthStatus.HEALTHY
