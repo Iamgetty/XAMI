@@ -310,12 +310,21 @@ class MT5IncrementalTickCollector:
                 self._emitted_counts[fingerprint], count
             )
 
-        largest_gap = None
+        # Include the previous poll's newest source timestamp so a gap that
+        # crosses a polling boundary is not silently omitted. This remains an
+        # observation-gap diagnostic, not proof of missing market events.
         distinct_times = sorted({row.source_timestamp for row in rows})
-        if len(distinct_times) > 1:
-            largest_gap = max(
-                right - left for left, right in zip(distinct_times, distinct_times[1:])
-            )
+        gap_times = list(distinct_times)
+        previous_latest = self._latest_source_timestamp
+        if previous_latest is not None and (
+            not gap_times or previous_latest not in gap_times
+        ):
+            gap_times.append(previous_latest)
+            gap_times.sort()
+        largest_gap = (
+            max(right - left for left, right in zip(gap_times, gap_times[1:]))
+            if len(gap_times) > 1 else None
+        )
 
         if rows:
             newest = max(row.source_timestamp for row in rows)
