@@ -663,3 +663,12 @@ Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is 
 - Corrected a malformed comment in `app/data/cross_market_event_store.py` that had caused Python test collection to fail. The corrected comparison excludes `retention_expires_at` from provider-event identity, preserving the original stored retention deadline on idempotent retries.
 - Exact source fix: `c3d38a31559590e0c195fee7d49d71a950798d9e`. GitHub Actions XAMI CI run #662 completed successfully on that exact source head (all test-job steps successful).
 - Documentation follow-up is recorded in `docs/ROADMAP.md`. PR #40 remains draft/unmerged; no live order route, supplier ingestion or deployment was enabled.
+
+
+## Stage 1 engineering continuation — 2026-12-11
+- Current working branch: `xami/integrated-decision-engine-m6`; exact head `79511052b6ad2df2a18884fc7e76a0d37c75bfce`.
+- GitHub Actions XAMI CI run #672 passed on that exact SHA: **537 passed, 1 existing Starlette/httpx deprecation warning**. https://github.com/Iamgetty/XAMI/actions/runs/48888811188
+- TickFeed runtime poll/archive cycles are serialized across manual and background calls; regression test covers concurrent invocation.
+- Cross-market archive replay scan ceiling now counts every scanned archived row, not only causally eligible rows; future and late excluded rows cannot bypass the memory bound.
+- Stage 1 is still open. No authenticated Exness continuity/history qualification, exact current contract/session verification, written Exness rights scope, trusted source-clock calibration, real provider calendar validation, populated evidence-backed supplier grants, authorized TickFeed sample ingestion or real-data cross-market validation has been completed. Synthetic CI is not a substitute for these gates.
+- PR #40 remains draft/unmerged. No deployment or live trading is enabled.
