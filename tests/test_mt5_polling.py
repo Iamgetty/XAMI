@@ -158,6 +158,20 @@ def test_cumulative_collection_totals_are_constant_memory_and_aggregate_successf
 
 
 
+def test_largest_observed_gap_includes_gap_across_poll_boundaries():
+    first = tick(1796904009100)
+    later = tick(1796904010500)
+    times = iter([0, 10, 20, 40])
+    c, _ = collector([[first], [first, later]], monotonic=times.__next__)
+
+    c.poll_once(end=START + timedelta(seconds=10))
+    c.poll_once(end=START + timedelta(seconds=11))
+
+    expected = timedelta(milliseconds=1400)
+    assert c.last_metrics.largest_observed_tick_gap == expected
+    assert c.totals.largest_observed_tick_gap == expected
+
+
 def test_failed_poll_is_counted_without_advancing_successful_collection_state():
     class BrokenMT5(ScriptedMT5):
         def copy_ticks_range(self, symbol, start, end, flags):
