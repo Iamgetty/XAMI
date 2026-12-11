@@ -128,6 +128,7 @@ def test_stop_reports_timeout_for_inflight_poll_then_completes():
     class BlockingPipeline:
         def __init__(self):
             self.entered = threading.Event()
+            self.second_entered = threading.Event()
             self.release = threading.Event()
 
         def collect_and_archive_once(self):
@@ -162,12 +163,15 @@ def test_run_once_serializes_manual_and_background_poll_cycles():
         def collect_and_archive_once(self):
             with self.guard:
                 self.calls += 1
+                call_number = self.calls
                 self.active += 1
                 self.max_active = max(self.max_active, self.active)
-                if self.calls == 1:
+                if call_number == 1:
                     self.entered.set()
+                else:
+                    self.second_entered.set()
             try:
-                if self.calls == 1:
+                if call_number == 1:
                     assert self.release.wait(2)
                 return SimpleNamespace(archived_event_ids=())
             finally:
@@ -188,8 +192,9 @@ def test_run_once_serializes_manual_and_background_poll_cycles():
     second = threading.Thread(target=second_cycle)
     second.start()
     assert second_started.wait(1)
-    # The second caller is waiting for the cycle lock, not entering the shared
-    # collector while its first pending batch is still being archived.
+    # The second caller must not enter the shared collector while its first
+    # pending batch is still being archived.
+    assert not pipeline.second_entered.wait(0.05)
     assert pipeline.calls == 1
     pipeline.release.set()
     first.join(2)
