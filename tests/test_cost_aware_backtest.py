@@ -54,7 +54,7 @@ def test_short_uses_bid_entry_and_ask_exit():
         engine=ScriptedEngine(["SELL", "NO_TRADE", "NO_TRADE"]),
     )
     trade = result.trades[0]
-    assert trade.entry_price == pytest.approx(100.0)
+    assert trade.entry_price == pytest.approx(99.0)
     assert trade.exit_price == pytest.approx(98.0)
     assert trade.net_return_bps > 0
 
