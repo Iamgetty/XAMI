@@ -123,3 +123,44 @@ def test_rejects_naive_clock_and_invalid_page_limits():
     source._clock = lambda: datetime(2026, 12, 11, 12, 0)
     with pytest.raises(ValueError, match="timezone-aware"):
         source.fetch_tick_page()
+
+
+def test_fetch_live_quote_preserves_snapshot_as_separate_feed_event():
+    payload = {
+        "symbol": "XAUUSD",
+        "bid": 3718.89,
+        "ask": 3719.04,
+        "spread": 0.15,
+        "tick_time": "2026-12-11T20:09:53.882Z",
+        "age_seconds": 0.558,
+        "freshness": "fresh",
+        "market_open": True,
+        "source": "live",
+    }
+    source, opener = adapter(payload)
+
+    event = source.fetch_live_quote()
+
+    assert event.observation.provider == "TickFeed"
+    assert event.observation.feed_id == "tickfeed-rest-live-price"
+    assert event.observation.instrument == "XAUUSD"
+    assert event.observation.market_type == "spot_otc"
+    assert event.observation.bid == 3718.89
+    assert event.observation.ask == 3719.04
+    assert event.observation.source_timestamp == datetime(2026, 12, 11, 20, 9, 53, 882000, tzinfo=UTC)
+    assert event.observation.received_at == RECEIVED
+    assert event.payload == json.dumps(payload, separators=(",", ":")).encode()
+    assert event.source_event_id is None
+    assert opener.request.full_url.endswith("/v1/price/XAUUSD")
+
+
+@pytest.mark.parametrize("payload", [
+    {"symbol": "XAGUSD", "bid": 1, "ask": 2, "tick_time": "2026-12-11T12:00:00Z", "age_seconds": 0},
+    {"symbol": "XAUUSD", "bid": 4200, "ask": 4199, "tick_time": "2026-12-11T12:00:00Z", "age_seconds": 0},
+    {"symbol": "XAUUSD", "bid": 4200, "ask": 4201, "tick_time": "2026-12-11T12:00:00Z", "age_seconds": -1},
+    {"symbol": "XAUUSD", "bid": 4200, "ask": 4201, "tick_time": "2026-12-11T12:00:00Z", "age_seconds": "0"},
+])
+def test_fetch_live_quote_rejects_invalid_snapshot(payload):
+    source, _ = adapter(payload)
+    with pytest.raises(TickFeedAPIError):
+        source.fetch_live_quote()
