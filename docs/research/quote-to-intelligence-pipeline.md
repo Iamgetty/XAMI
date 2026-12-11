@@ -22,3 +22,10 @@ Directional BUY/SELL output is overridden to NO_TRADE when feed health is degrad
 
 ## Validation
 Synthetic tests verify exact-byte archival, paper decision flow, latency veto, provider/feed isolation and receive-timestamp requirements. These tests establish mechanics only; they do not validate a live provider, data licence, strategy edge or profitability.
+
+
+## Source-clock alignment is mandatory for latency claims
+
+The feed-health monitor no longer interprets raw `received_at - source_timestamp` as delivery latency unless the caller supplies an independently established `source_clock_offset` (defined as local clock minus provider source clock). Without that calibration, delivery latency remains unknown; the feed monitor does not falsely label a future-dated provider timestamp as a negative network delay. The paper decision pipeline fails closed to `NO_TRADE` while the source clock is unaligned, even if quote chronology and feed freshness otherwise look healthy.
+
+A supplied offset is an explicit calibration input, not something inferred from a single quote. XAMI must establish and document the provider clock's alignment and uncertainty against a trusted time reference before enabling latency-sensitive decisions. The user's successful Exness probe showed the source timestamp ahead of the local observation timestamp, so no offset is currently approved. Synthetic tests exercise both calibrated and uncalibrated paths; they do not calibrate the live broker clock.
