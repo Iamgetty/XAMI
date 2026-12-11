@@ -6,9 +6,16 @@ This module never submits orders and is not evidence of future profitability.
 """
 from __future__ import annotations
 
+import argparse
+import json
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from math import isfinite
+from pathlib import Path
 from typing import Iterable
+
+from app.data.csv_ingest import iter_xauusd_csv
+from app.data.provenance import DatasetManifest
 
 from app.intelligence.decision_engine import IntegratedDecisionEngine
 from app.models import Tick
@@ -238,3 +245,56 @@ def run_backtest(
             "unclosed_final_position": "excluded from realized metrics",
         },
     )
+
+
+def backtest_csv(
+    manifest_path: str | Path,
+    *,
+    config: BacktestConfig | None = None,
+) -> BacktestSummary:
+    """Run only against a hash-verified dataset explicitly approved for research."""
+    manifest_file = Path(manifest_path).resolve()
+    manifest = DatasetManifest.load(manifest_file)
+    manifest.require_research_approval()
+    manifest.verify_file(root=manifest_file.parent)
+    dataset_file = (manifest_file.parent / manifest.source_file).resolve()
+    expected_source = f"{manifest.provider}:{manifest.feed_id}"
+    coverage_start = datetime.fromisoformat(manifest.coverage_start.replace("Z", "+00:00"))
+    coverage_end = datetime.fromisoformat(manifest.coverage_end_exclusive.replace("Z", "+00:00"))
+
+    def approved_ticks():
+        for row in iter_xauusd_csv(dataset_file, default_source=expected_source):
+            if row.tick is None:
+                raise ValueError(f"invalid CSV quote at line {row.line_number}: {row.error}")
+            tick = row.tick
+            if tick.source != expected_source:
+                raise ValueError("CSV row source differs from manifest provider/feed identity")
+            if not coverage_start <= tick.timestamp < coverage_end:
+                raise ValueError("CSV quote timestamp falls outside manifest coverage")
+            yield tick
+
+    return run_backtest(approved_ticks(), config=config)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Cost-aware, paper-only XAUUSD backtest from an approved dataset manifest."
+    )
+    parser.add_argument("manifest_path", help="Research-approved dataset manifest JSON")
+    parser.add_argument("--holding-ticks", type=int, default=10)
+    parser.add_argument("--commission-bps-per-side", type=float, default=0.0)
+    parser.add_argument("--slippage-bps-per-side", type=float, default=0.0)
+    parser.add_argument("--financing-bps-per-tick", type=float, default=0.0)
+    args = parser.parse_args()
+    config = BacktestConfig(
+        holding_ticks=args.holding_ticks,
+        commission_bps_per_side=args.commission_bps_per_side,
+        slippage_bps_per_side=args.slippage_bps_per_side,
+        financing_bps_per_tick=args.financing_bps_per_tick,
+    )
+    result = backtest_csv(args.manifest_path, config=config)
+    print(json.dumps(result.to_dict(), indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()
