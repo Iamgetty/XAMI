@@ -523,3 +523,8 @@ The component emits per-stream freshness and within-instrument return snapshots.
 ### Durable multi-market event archive — 2026-12-11
 
 Added `app/data/cross_market_event_store.py` and `tests/test_cross_market_event_store.py`. The new append-only SQLite table persists approved cross-market gold observations (broker CFD, spot/OTC, futures and ETFs) with exact provider/feed/instrument/contract-month identity, source/receive timestamps, normalized bid/ask/currency/quote units, rights evidence and original payload bytes plus SHA-256. It supports restart recovery and append-order event-ID cursors, explicit-source-ID idempotency with conflict detection, and retains late arrivals without reordering. It coexists with the legacy XAUUSD-only `RawEventStore` table/API without altering its schema. Rights status remains caller-attested and requires independent licensing review. No adapter, event-time synchronizer, decision integration, model learning or execution is included until validated.
+
+
+### Causal cross-market event-time alignment — 2026-12-11
+
+Extended `CrossMarketGoldContext.snapshot` with an optional independent `received_as_of` cutoff. XAUUSD decision replay can now restrict cross-market inputs by both market source/event time and the time each observation became available, preventing future-event and late-arrival lookahead. Source age and receive age use their respective cutoffs; omitting the new argument preserves legacy behavior. Added regression tests for future market events, late arrivals and backward compatibility. This is an alignment primitive only; no archive replay orchestrator, clock-offset correction, decision-engine integration, online learner or execution is added.
