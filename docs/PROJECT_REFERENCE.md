@@ -672,3 +672,11 @@ Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is 
 - Cross-market archive replay scan ceiling now counts every scanned archived row, not only causally eligible rows; future and late excluded rows cannot bypass the memory bound.
 - Stage 1 is still open. No authenticated Exness continuity/history qualification, exact current contract/session verification, written Exness rights scope, trusted source-clock calibration, real provider calendar validation, populated evidence-backed supplier grants, authorized TickFeed sample ingestion or real-data cross-market validation has been completed. Synthetic CI is not a substitute for these gates.
 - PR #40 remains draft/unmerged. No deployment or live trading is enabled.
+
+
+## Cross-market feature-window alignment correction (2026-12-12)
+
+- `CrossMarketFeatureBuilder` now accepts a small negative start lag when the provider window begins before the target replay window but remains within the configured absolute alignment tolerance. The prior one-sided check incorrectly excluded overlapping windows.
+- Added a regression test for the early-start/overlapping-window case.
+- Exact code/test head `be6ec0de4c9d2d5555cee46cb520a8a86bbbc24e` passed GitHub Actions XAMI CI run #676: **538 passed, 1 existing Starlette/httpx deprecation warning**. https://github.com/Iamgetty/XAMI/actions/runs/48894536305.
+- Shadow-only; this does not authorize secondary feeds or alter BUY/SELL/NO_TRADE decisions. Stage 1 remains open pending real-data and rights gates.
