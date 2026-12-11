@@ -368,3 +368,9 @@ Not started. Production hardening, monitoring/backups/DR, security review, stage
 - TickFeed indefinite raw retention does not imply model-training, redistribution, cloud-processing or commercial-use permission.
 - No invented consolidated gold tape, no incompatible absolute-price comparisons, no stale/future forward fill, no look-ahead labels.
 - No live account mutation, order routing, deployment or PR merge is implied by this engineering update.
+
+
+### Retention retry regression repair and exact-head CI checkpoint (2026-12-11)
+- A malformed comment in the idempotent-retention comparison caused Python test collection to fail on commit `3a1bdd61811f9f222f059f3adb268508d1fa6708`. The source was corrected on the branch in commit `c3d38a31559590e0c195fee7d49d71a950798d9e`; the retention deadline remains excluded from event identity, so retries return the original event and preserve its original stored expiry.
+- GitHub Actions XAMI CI run #662 completed successfully on that exact head. The test job and all workflow steps report success. This verifies the branch's configured CI suite; it does not replace a real local Windows run or close external-data acceptance gates.
+- PR #40 remains draft and unmerged. No live trading, supplier ingestion or deployment was enabled.
