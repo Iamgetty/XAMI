@@ -441,3 +441,8 @@ Improved `MT5IncrementalTickCollector` so potentially capped history responses a
 
 ### MT5 interruption visibility — 2026-12-11
 Added `poll_gap` to successful collector metrics and exposed `poll_gap_seconds` plus `continuity_break` from the paper intelligence bridge. A gap longer than the configured overlap horizon is now explicitly visible to downstream monitoring; it is not treated as proof of lost ticks or verified recovery. Added regression coverage for first-poll and extended-gap behaviour. The collector attempts history backfill, but the terminal's completeness remains unverified. A continuity-break flag must be treated as a paper-only safety warning, not permission to trade.
+
+
+## Decision-window reset after collection interruption
+
+The MT5 polling-to-intelligence bridge treats a poll-end gap larger than the collector overlap horizon as a continuity break. Before processing the recovered history, it replaces the paper decision engine with a fresh instance using the same configuration and clears the bridge's processed-tick cursor. This prevents a pre-interruption trend window from carrying directly into post-reconnection decisions. Recovered observations must warm the engine again; until its normal long-horizon requirements are met, output remains `NO_TRADE`. This is a conservative reset, not proof that the history endpoint returned every event in the gap. The collector's durable checkpoint should be saved only after downstream decision persistence commits. Synthetic regression coverage verifies the reset and warm-up behavior; no live trading or automatic reconnect is enabled.
