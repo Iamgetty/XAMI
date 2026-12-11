@@ -206,7 +206,7 @@ def run_backtest(
     gross_losses = -sum(value for value in returns if value < 0)
     profit_factor = (
         gross_wins / gross_losses if gross_losses > 0
-        else (None if gross_wins == 0 else float("inf"))
+        else None
     )
     return BacktestSummary(
         source=source,
