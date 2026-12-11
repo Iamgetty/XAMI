@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
+import numpy as np
 
 from app.data.exness_collection_diagnostic import run_collection_diagnostic
 
@@ -123,4 +124,21 @@ def test_collection_diagnostic_rejects_full_batch_safety_ceiling():
     )
     with pytest.raises(RuntimeError, match="safety ceiling"):
         run_collection_diagnostic(mt5, samples=2)
+    assert mt5.calls[-1] == ("shutdown",)
+
+
+
+def test_collection_diagnostic_accepts_empty_numpy_history_array():
+    base = 1796904000000
+    mt5 = FakeMT5(
+        responses=[np.array([], dtype=[] )],
+        latest=[tick(base + 100), tick(base + 100)],
+    )
+    result = run_collection_diagnostic(
+        mt5, samples=2, interval_ms=100, overlap_seconds=5,
+        monotonic_ns=iter([0, 1_000_000]).__next__,
+        sleep=lambda _: None,
+    )
+    assert result["summary"]["fetched_rows"] == 0
+    assert result["summary"]["empty_polls"] == 1
     assert mt5.calls[-1] == ("shutdown",)
