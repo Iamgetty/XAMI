@@ -115,3 +115,23 @@ The user confirmed the exact Exness MT5 Market Watch gold symbol is `XAUUSDm`. T
 The verified specification covers contract size, digits, point, trade tick size/value, minimum/maximum/step volume, base/profit/margin currencies, calculation mode and trade mode. Missing metadata or any mismatch fails closed before Market Watch selection or quote/history access. Normalized observations preserve `broker_symbol: XAUUSDm` and the verified specification in structured terminal metadata.
 
 No actual Exness values have been assumed or committed as defaults. The synthetic fixture values in tests are test-only and are not the user's contract specification. Next real-terminal verification remains: inspect `symbol_info("XAUUSDm")`, compare the fields with the applicable Exness contract specifications for the user's account entity, and only then construct the adapter with those verified values. No credentials, orders, or live execution are involved.
+
+
+## User authorization: real-data onboarding (2026-12-11)
+
+The user has authorized XAMI to proceed with Exness MT5 as its first real-data source and to investigate a separately licensed secondary XAUUSD source. The approved scope is limited to read-only market-data access, technical validation, and research ingestion. This authorization does not authorize account changes, credential collection in chat, order placement/modification/cancellation, live trading, or deployment.
+
+The exact broker symbol is `XAUUSDm`; the canonical XAMI research instrument remains `XAUUSD`. The existing adapter requires an explicit operator-verified `MT5InstrumentSpecification` and rechecks all required contract fields before reading. The user's authorization does not itself verify those values or grant data-use rights.
+
+### Remaining gates before real observations can be accepted
+1. On the user's own authenticated MT5 desktop, inspect `symbol_info("XAUUSDm")` and confirm the applicable Exness legal entity/account contract specification. Do not send passwords, investor passwords, account numbers, or session tokens to XAMI or ChatGPT.
+2. Confirm with Exness the account-specific rights for research/model development, historical retention, derived features, backtesting, and any commercial use. Keep data ingestion disabled for strategy research until this permission is evidenced.
+3. Run a short, explicitly read-only terminal probe and inspect actual bid/ask, source `time_msc`, query/receive timestamps, gaps, duplicates, historical availability and collection failures.
+4. Label all observations as Exness broker-specific XAUUSDm quotes. Do not describe them as a consolidated global spot-gold feed, COMEX data, or guaranteed complete millisecond ticks.
+5. Only after the rights and instrument gates pass, route a small authorized sample through the existing provenance, collection and paper-intelligence path. Record source identity, terms/permission evidence, sample interval and hash in the dataset manifest.
+
+### Current operational status
+Authorization is recorded, but no MT5 desktop session was available during this implementation step. No real Exness observation has yet been downloaded or ingested. The existing collector remains caller-driven and read-only; no background process, credentials, trade methods, order routing, or live execution has been enabled. The user previously asked not to run the desktop inspection immediately, so implementation must not repeatedly interrupt them for it.
+
+### Secondary source
+Investigate a second XAUUSD bid/ask provider independently. A candidate is not approved merely because it offers a free tier, WebSocket, or millisecond timestamps. Written permission must explicitly cover automated research/model development, storage, derived data, backtesting and intended downstream use. Do not substitute futures or CFDs without clear labelling and explicit user approval.
