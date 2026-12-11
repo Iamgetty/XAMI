@@ -58,6 +58,10 @@ def test_replay_is_deterministic_and_orders_late_archive_arrivals_by_event_time(
     assert a.states[0].status == "READY"
     assert a.states[0].change_bps == pytest.approx((2002.05 / 2001.05 - 1) * 10_000, abs=0.01)
     assert a.scanned_high_watermarks == ((ReplayStream("vendor-a", "gold"), first),)
+    clock, = a.source_clock_diagnostics
+    assert clock.source_timestamp_regressions_in_archive_order == 1
+    assert clock.receive_timestamp_regressions_in_archive_order == 0
+    assert clock.clock_reference_status == "NOT_CALIBRATED"
 
 
 def test_replay_excludes_future_market_events_and_late_arrivals_independently(tmp_path):
@@ -250,3 +254,32 @@ def test_invalid_session_calendar_result_fails_closed(tmp_path):
             session_key=lambda observation: '',
             max_inter_event_gap=timedelta(seconds=5),
         )
+
+def test_replay_buffer_limit_fails_closed(tmp_path):
+    store = CrossMarketEventStore(tmp_path / 'bounded.sqlite')
+    add(store, obs(0, 0.1), b'one')
+    add(store, obs(1, 1.1), b'two')
+    with pytest.raises(ReplayIntegrityError, match='capacity exceeded'):
+        CrossMarketArchiveReplayer(store).replay(
+            [ReplayStream('vendor-a', 'gold')],
+            event_time=T0 + timedelta(seconds=2),
+            availability_time=T0 + timedelta(seconds=2),
+            max_observations_per_stream=1,
+        )
+
+
+def test_clock_diagnostics_include_archive_order_receive_regressions(tmp_path):
+    store = CrossMarketEventStore(tmp_path / 'clock-order.sqlite')
+    add(store, obs(0, 2.0), b'first')
+    add(store, obs(1, 1.0), b'received-earlier')
+    result = CrossMarketArchiveReplayer(store).replay(
+        [ReplayStream('vendor-a', 'gold')],
+        event_time=T0 + timedelta(seconds=2),
+        availability_time=T0 + timedelta(seconds=3),
+        max_source_age=timedelta(seconds=5),
+        max_receive_age=timedelta(seconds=5),
+    )
+    clock, = result.source_clock_diagnostics
+    assert clock.source_timestamp_regressions_in_archive_order == 0
+    assert clock.receive_timestamp_regressions_in_archive_order == 1
+    assert clock.clock_reference_status == 'NOT_CALIBRATED'
