@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from statistics import median
 from typing import Callable, Iterable
 
@@ -66,9 +67,16 @@ class ReplayStateLineage:
     market_type: str
     contract_month: str | None
     event_ids: tuple[int, ...]
+    first_event_at: datetime | None
+    last_event_at: datetime | None
+    first_mid: Decimal | None
+    last_mid: Decimal | None
 
 @dataclass(frozen=True, slots=True)
 class CrossMarketReplayResult:
+    event_time: datetime
+    availability_time: datetime
+    lookback: timedelta
     states: tuple[GoldMarketState, ...]
     eligible_event_ids: tuple[int, ...]
     excluded_future_event_ids: tuple[int, ...]
@@ -209,21 +217,27 @@ class CrossMarketArchiveReplayer:
         for state in states:
             key = (state.provider, state.feed_id, state.instrument, state.market_type, state.contract_month)
             if state.observed_at is None:
-                event_ids = ()
+                matching = ()
             else:
                 window_start = state.observed_at - lookback
                 matching = tuple(
-                    stored.event_id for stored in eligible
+                    stored for stored in eligible
                     if stored.observation.stream_key == key
                     and window_start <= stored.observation.source_timestamp <= state.observed_at
                     and stored.observation.received_at <= availability_time
                 )
                 if len(matching) != state.observation_count:
                     raise ReplayIntegrityError('replay state lineage does not match its observation count')
-                event_ids = matching
+            first = matching[0] if matching else None
+            last = matching[-1] if matching else None
             state_lineage.append(ReplayStateLineage(
                 provider=state.provider, feed_id=state.feed_id, instrument=state.instrument,
-                market_type=state.market_type, contract_month=state.contract_month, event_ids=event_ids,
+                market_type=state.market_type, contract_month=state.contract_month,
+                event_ids=tuple(item.event_id for item in matching),
+                first_event_at=first.observation.source_timestamp if first else None,
+                last_event_at=last.observation.source_timestamp if last else None,
+                first_mid=first.observation.midpoint if first else None,
+                last_mid=last.observation.midpoint if last else None,
             ))
 
         continuity_gaps = []
@@ -270,6 +284,7 @@ class CrossMarketArchiveReplayer:
             for key, values in sorted(offsets.items())
         )
         return CrossMarketReplayResult(
+            event_time=event_time, availability_time=availability_time, lookback=lookback,
             states=states,
             eligible_event_ids=tuple(item.event_id for item in eligible),
             excluded_future_event_ids=tuple(sorted(future_ids)),
