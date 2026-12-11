@@ -654,3 +654,6 @@ The authoritative batch-by-batch acceptance state is in `docs/ROADMAP.md` under 
 Added `app/data/tickfeed_runtime.py` and `tests/test_tickfeed_runtime.py`: an explicitly started/stoppable supervisor for the existing TickFeed REST collection/archive pipeline, with health counters, pending-batch retry through the existing checkpoint contract, and capped exponential backoff. It is not push streaming, does not guarantee millisecond tick arrival, and construction does not issue requests. The collector's provider request budget remains authoritative.
 
 Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is pending/unobserved. No API key, real supplier request, real TickFeed data, production deployment, Exness order route or live trading is enabled. TickFeed's user-confirmed indefinite raw retention is not evidence of model-training or other usage rights.
+
+
+**TickFeed runtime validation:** The runtime/test implementation and docs at exact branch head `e2d10ae2941fd378d852fc06ea9139355e76a24a` passed GitHub Actions XAMI CI run #636: **519 passed, 1 existing Starlette/httpx deprecation warning**. This is synthetic test validation; no real TickFeed API request or supplier ingestion occurred.
