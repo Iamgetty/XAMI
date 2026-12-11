@@ -80,6 +80,7 @@ class _OpenPosition:
     signal_timestamp: str
     entry_timestamp: str
     entry_price: float
+    raw_entry_price: float
     entry_index: int
     exit_index: int
 
@@ -132,24 +133,20 @@ def run_backtest(
         # Close only after the configured number of subsequent quote observations.
         if position is not None and index >= position.exit_index:
             if position.side == "BUY":
-                exit_price = tick.bid * (1.0 - cost_rate)
-                gross = (tick.bid - position.entry_price) / position.entry_price * 10_000
+                raw_exit_price = tick.bid
+                exit_price = raw_exit_price * (1.0 - cost_rate)
+                gross = (raw_exit_price - position.raw_entry_price) / position.raw_entry_price * 10_000
+                net = (exit_price - position.entry_price) / position.entry_price * 10_000
             else:
-                exit_price = tick.ask * (1.0 + cost_rate)
-                gross = (position.entry_price - tick.ask) / position.entry_price * 10_000
-            side_costs = (
-                2.0 * (cfg.commission_bps_per_side + cfg.slippage_bps_per_side)
-                + position.exit_index - position.entry_index
-                * cfg.financing_bps_per_tick
-            )
-            # Entry and exit execution adjustments are already reflected in prices.
-            # Report the explicit configured cost budget separately without double
-            # subtracting it from the price-based net return.
+                raw_exit_price = tick.ask
+                exit_price = raw_exit_price * (1.0 + cost_rate)
+                gross = (position.raw_entry_price - raw_exit_price) / position.raw_entry_price * 10_000
+                net = (position.entry_price - exit_price) / position.entry_price * 10_000
             financing = (
                 (position.exit_index - position.entry_index)
                 * cfg.financing_bps_per_tick
             )
-            net = gross - financing
+            net -= financing
             costs = max(0.0, gross - net)
             total_costs += costs
             trades.append(PaperTrade(
@@ -170,14 +167,17 @@ def run_backtest(
         if position is None and pending is not None:
             side, signal_time = pending
             if side == "BUY":
-                entry_price = tick.ask * (1.0 + cost_rate)
+                raw_entry_price = tick.ask
+                entry_price = raw_entry_price * (1.0 + cost_rate)
             else:
-                entry_price = tick.bid * (1.0 - cost_rate)
+                raw_entry_price = tick.bid
+                entry_price = raw_entry_price * (1.0 - cost_rate)
             position = _OpenPosition(
                 side=side,
                 signal_timestamp=signal_time,
                 entry_timestamp=_utc_text(tick.timestamp),
                 entry_price=entry_price,
+                raw_entry_price=raw_entry_price,
                 entry_index=index,
                 exit_index=index + cfg.holding_ticks,
             )
