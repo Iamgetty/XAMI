@@ -55,3 +55,22 @@ This is deliberately at-least-once, not exactly-once. If the process crashes aft
 `app/data/tickfeed_archive_pipeline.py` connects the collector to `ApprovedSourceIngestionService`. It requires a collector with a durable checkpoint store, reuses an unacknowledged pending result after an archive failure, archives each event through the exact provider/feed/instrument/purpose grant, and acknowledges the checkpoint only after every returned event is accepted.
 
 This does not make the event inserts and checkpoint write one atomic database transaction. If a multi-event batch partially archives and then fails, retry can create duplicate archive rows for events already inserted. The behavior is explicitly at-least-once; downstream replay/feature construction must be able to detect/reconcile duplicate observations. No event is silently skipped by advancing the cursor on a failed archive.
+
+## Account credential preflight
+
+`app.data.tickfeed_preflight` provides a credential-safe first connection check. Copy `.env.example` to a local `.env` (the repository `.gitignore` excludes `.env`) and set `TICKFEED_API_KEY` locally, or export it through the deployment secret manager. Do not commit or paste the key into chat.
+
+Run the free account/authentication checks first:
+
+```powershell
+$env:TICKFEED_API_KEY = "<your-key>"
+C:\Python313\python.exe -m app.data.tickfeed_preflight
+```
+
+This checks `/v1/usage` and `/v1/symbols` and reports whether XAUUSD is listed. It does not make a billable tick request or archive data. Only after confirming the account and balance, explicitly request one sample:
+
+```powershell
+C:\Python313\python.exe -m app.data.tickfeed_preflight --sample-tick
+```
+
+The sample flag makes one billable historical tick request (TickFeed charges per started 1,000 ticks; the one-tick sample is one unit). The key is never printed. Do not put the actual key in shell history on a shared machine; prefer a protected local environment/secret store. The adapter feed ID `tickfeed-rest-ticks` is XAMI's internal source identifier, while the provider instrument is `XAUUSD`.
