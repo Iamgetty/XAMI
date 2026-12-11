@@ -533,3 +533,10 @@ Extended `CrossMarketGoldContext.snapshot` with an optional independent `receive
 ## Delivery roadmap
 
 See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the current research baseline through live launch and post-launch operations. The immediate next engineering batch is Batch 2: deterministic archive-to-context replay with event-time and availability-time synchronization. Real Exness terminal qualification and written data-use rights remain tracked gates; no live activation without explicit authorization.
+
+
+## Stage 1 — Batch 2 replay implementation (2026-12-11)
+- Added `app/intelligence/cross_market_replay.py` for offline replay of provider/feed-scoped cross-market archive events against independent event-time and availability-time cutoffs.
+- Replay verifies archived payload hashes, sorts eligible observations within exact stream identities, preserves instrument and futures contract separation, fails closed on duplicate source timestamps, and reports per-stream scan high-watermarks plus receive-minus-source timestamp diagnostics (not a network-latency measurement).
+- Added `tests/test_cross_market_replay.py` for deterministic output, late archive arrivals, future/late exclusions, source separation, futures rolls, duplicate chronology, payload integrity and reopen/replay consistency.
+- Batch 2 is **in progress**, not complete. Durable consumer checkpoint/commit semantics, source-clock quality policy, session/calendar metadata, continuity-gap handling and confirmed code-head CI remain outstanding. Synthetic tests do not qualify any real data provider or rights.
