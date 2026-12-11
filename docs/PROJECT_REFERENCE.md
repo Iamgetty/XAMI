@@ -548,3 +548,9 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 - Added regression coverage for deterministic replay, late archive arrivals, future/late exclusions, provider/instrument separation, futures roll isolation, duplicate chronology, payload tampering, archive restart, cursor durability and concurrent cursor conflicts.
 - Exact tested code head `5b166497dea39ce0636e28dbcc6c050d1fb7f617`; GitHub Actions run #542 passed: **438 passed, 1 existing Starlette/httpx deprecation warning**.
 - Batch 2 remains in progress: provider-specific session-calendar integration, source-clock quality policy, continuity-gap handling and end-to-end recovery integration remain outstanding. No real secondary provider is approved or connected.
+
+
+## Batch 2 session-aware continuity follow-up
+
+
+**Batch 2 session/continuity follow-up (2026-12-11):** Replay now accepts a caller-supplied provider/instrument session-calendar function and a configured maximum inter-event gap. It reports continuity gaps only within the same supplied session, avoiding false gap alarms across session boundaries; missing/invalid calendar output fails closed. Added tests for within-session gaps, session transitions and invalid calendar configuration. Exact tested head `b704effb2f2dd4dfe4108dce9884f2e274f5c827`; GitHub Actions run #546 passed: **442 passed, 1 existing Starlette/httpx deprecation warning**. The calendar implementation is intentionally injected: XAMI has not yet certified individual provider calendars. Receive-minus-source distributions remain observed timestamp deltas, not true clock offsets or one-way latency; a trusted clock reference and provider-specific quality thresholds remain open work. Batch 2 is still in progress.
