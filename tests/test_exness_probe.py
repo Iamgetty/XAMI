@@ -99,3 +99,19 @@ def test_probe_rejects_invalid_history_window():
     with pytest.raises(ValueError, match="history_seconds"):
         run_probe(mt5, history_seconds=301, now=NOW)
     assert mt5.calls == []
+
+
+def test_probe_rejects_history_outside_requested_window():
+    mt5 = FakeMT5(history=[{"time_msc": 1796976000000}])
+    with pytest.raises(RuntimeError, match="outside the requested UTC interval"):
+        run_probe(mt5, now=NOW)
+    assert mt5.calls[-1] == ("shutdown",)
+
+
+def test_probe_rejects_out_of_order_history():
+    mt5 = FakeMT5(history=[
+        {"time_msc": 1796979599000}, {"time_msc": 1796979598000}
+    ])
+    with pytest.raises(RuntimeError, match="not in chronological order"):
+        run_probe(mt5, now=NOW)
+    assert mt5.calls[-1] == ("shutdown",)
