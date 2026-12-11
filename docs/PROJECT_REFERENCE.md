@@ -371,3 +371,7 @@ Next engineering gate: build a bounded, read-only capture path using MT5 histori
 
 ### Shared MT5 history exact-window filtering — 2026-12-11
 The shared `MT5ReadOnlyQuoteSource.read_history` now checks chronological order for all terminal rows and filters second-precision boundary spill using exact millisecond UTC bounds before returning quotes. This prevents the incremental collector from rejecting harmless boundary spill while retaining fail-closed ordering and row-limit checks. Synthetic tests cover inclusive start/end and spill just outside both boundaries. This does not establish tick-history completeness or lossless capture.
+
+
+### Source-clock alignment gate — 2026-12-11
+Feed-health latency classification now requires an explicit provider-source clock offset (local clock minus provider source clock). Without it, latency is unknown rather than inferred from unaligned timestamps; the paper quote pipeline abstains with NO_TRADE until alignment is established. The successful Exness probe showed provider source time ahead of local observation time, so no offset is approved yet. This avoids mistaking clock skew for feed latency. Tests cover calibrated and uncalibrated paths; they do not establish the live Exness clock offset.
