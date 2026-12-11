@@ -95,7 +95,8 @@ class TickFeedRESTAdapter:
         return value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
     def _get_json(self, path: str, params: Mapping[str, str]) -> tuple[dict[str, Any], bytes]:
-        url = f"{self.base_url}{path}?{urlencode(params)}"
+        query = urlencode(params)
+        url = f"{self.base_url}{path}" + (f"?{query}" if query else "")
         request = Request(
             url,
             headers={
