@@ -46,3 +46,26 @@ No adapter should be considered production-ready until all are evidenced:
 8. A real sample passes the provenance manifest, immutable raw archive, feed-health and replay paths before strategy evaluation.
 
 Until those conditions are met, XAMI remains on synthetic tests and approved offline datasets only. No credentials, live feed or order route are assumed.
+
+
+## Licensing re-check — IBKR API is not an approved XAMI secondary feed (2026-12-11)
+A current IBKR Market Data API FAQ adds material restrictions that narrow the earlier feasibility assessment. IBKR says API market data may be used only for trading-related purposes connected to the subscriber's own IBKR brokerage account(s); it is not a general market-data feed. The FAQ also says derived works/models based on API data may not be created or distributed, including models trained on the data and outputs sold or distributed to others. Local storage is limited to the subscriber's own trading-related use, and data may not be uploaded into a third-party-accessible system.
+
+**Updated decision:** do not select IBKR as XAMI's shared/product research data source on the standard API licence. It may be reconsidered only if IBKR and relevant upstream vendors grant written permissions specifically covering XAMI's intended use, model development, storage and any downstream distribution. This is a material change from the earlier preliminary candidate status.
+
+Official references:
+- https://www.interactivebrokers.com/docs/market-data/faq
+- https://www.interactivebrokers.com/support/faq/content/may-use-market-data-accessed-1698661862
+- https://www.interactivebrokers.com/support/faq/content/store-save-market-data-locally-1698661958
+
+## Other source leads — not yet approved
+- A public Hugging Face dataset named `CarlosSilva1/xauusd-ticks` states CC-BY-4.0 and describes 286M+ XAU/USD tick rows, but also describes the feed as reconstructed from broker data for personal backtesting. The uploader's authority to relicense upstream broker observations, full bid/ask semantics, completeness, event timestamps and provenance have not been independently established. Treat it as an audit lead only; do not ingest or rely on it until provenance and rights are independently verified.
+- CommodityPriceAPI's current terms distinguish internal-use plans from commercial-product and distribution licences. Its product may be useful for slower commodity-price cross-checks, but the present review has not established tick-level XAUUSD bid/ask or millisecond cadence. Do not use it as the primary high-frequency feed without a documented endpoint/sample and the appropriate licence.
+- LSEG's market-data licensing materials explain that derived-data and AI usage may require additional non-display/derived-data permissions, depending on upstream content and use case. This is a potential enterprise procurement route, not an assumed entitlement.
+
+References:
+- https://huggingface.co/datasets/CarlosSilva1/xauusd-ticks
+- https://www.commoditypriceapi.com/terms
+- https://www.lseg.com/content/dam/lseg/learning-centre/documents/how-to-optimise-financial-data-for-ai-presentation-slides.pdf
+
+No secondary source is approved by this review. The requirement remains a written grant for XAMI's exact research/model-development, retention, derived-feature, backtesting and downstream-use scope.
