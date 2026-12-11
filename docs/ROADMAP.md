@@ -292,12 +292,18 @@ As of 2026-12-11, XAMI is in research/paper-engineering stage. The existing PR #
 
 ## Supplier approval and staging ingestion checkpoint (2026-12-11)
 - The user has confirmed that the relevant data suppliers have approved XAMI's data use. Treat this as a user-reported approval milestone; register each supplier's exact written grant, feed, instrument allowlist, permitted purposes, effective/expiry dates and retention limit before enabling its adapter. Do not infer redistribution or commercial rights from general supplier approval.
-- Added `app/data/approved_source_registry.py`: exact provider/feed/market/instrument/purpose authorization, time-bounded grants, evidence-reference matching, explicit retention deadline calculation, provider adapter protocol and fail-closed archive ingestion boundary.
+- Added `app/data/approved_source_registry.py`: exact provider/feed/market/instrument/purpose authorization, time-bounded grants, evidence-reference matching, explicit retention deadline calculation (including `None` for indefinite retention), provider adapter protocol and fail-closed archive ingestion boundary.
 - Added `SQLiteApprovedSourceRegistry` for restart-persistent staging grants. Grant records are append-only and reject update/delete. The registry currently has no supplier-specific entries; no supplier API has been called and no credentials have been configured.
 - Added `tests/test_approved_source_registry.py` for exact-scope authorization, purpose restrictions, expiry, evidence/status matching, immutable restart-persistent grant records and raw payload preservation.
-- **Important limitation:** this registry calculates the approved retention deadline but does not yet enforce expiry deletion in the raw-event archive. Do not ingest supplier data with a retention limit until retention enforcement is implemented and tested.
+- Retention is enforced by `CrossMarketEventStore.purge_expired`; an indefinite grant produces `retention_expires_at=NULL` and is never selected for expiry purge. SQLite grant persistence encodes `None` with a `-1` sentinel to preserve compatibility with the existing NOT NULL column.
 - The next supplier-onboarding step is to encode each named supplier's approved feed/instrument/purpose scope, then implement its concrete adapter from the supplier's API documentation and validate an authorized sample. No provider names, endpoints or schemas are assumed.
 - Current implementation is staging-branch code only. No staging deployment, production deployment, supplier account, purchase, API credential, live MT5 order route or account mutation has occurred.
+
+### TickFeed indefinite retention approval (2026-12-11)
+- User identified Exness and TickFeed as approved suppliers and explicitly confirmed TickFeed raw-data retention is approved **indefinitely**.
+- The registry accepts `retention_days=None`; ingestion then stores no expiry on each raw event. Automated expiry purge does not delete those records.
+- This retention approval does not imply model-training, redistribution, cloud-processing or commercial-use rights. The grant's authorization `expires_at` is independent of its raw-data retention policy.
+- Added regression coverage for indefinite-retention archive survival and SQLite grant restart persistence.
 
 ### Supplier-retention enforcement and CI checkpoint (2026-12-11)
 - Extended `CrossMarketEventStore` with per-event `retention_expires_at`, schema migration for existing staging databases, and `purge_expired(as_of=...)`.
