@@ -76,7 +76,9 @@ def run_probe(mt5: Any, *, symbol: str = "XAUUSDm", history_seconds: int = 60,
         # MT5 history timestamps use the broker's quote clock. The local PC
         # clock can be skewed from that clock, so anchor the history request
         # and validation to the latest tick's source timestamp, not received_at.
-        history_end = datetime.fromtimestamp(int(source_msc) / 1000, tz=timezone.utc)
+        history_end = datetime.fromtimestamp(
+            int(source_msc) // 1000, tz=timezone.utc
+        ).replace(microsecond=(int(source_msc) % 1000) * 1000)
         start = history_end - timedelta(seconds=history_seconds)
         flags = getattr(mt5, "COPY_TICKS_ALL", None)
         if flags is None:
