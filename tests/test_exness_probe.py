@@ -81,6 +81,24 @@ def test_history_window_uses_broker_tick_clock_not_local_pc_clock():
     )
 
 
+def test_probe_filters_second_precision_boundary_spill_from_exact_window():
+    mt5 = FakeMT5(history=[
+        {"time_msc": 1796979598000},  # before requested 60-second window
+        {"time_msc": 1796979599000},
+        {"time_msc": 1796979600000},
+        {"time_msc": 1796979600123},
+        {"time_msc": 1796979600999},  # after latest-tick millisecond boundary
+    ])
+    result = run_probe(mt5, now=NOW)
+    assert result["history_probe"]["returned_tick_count"] == 3
+    assert result["history_probe"]["first_source_timestamp_utc"] == (
+        "2026-12-11T08:59:59+00:00"
+    )
+    assert result["history_probe"]["last_source_timestamp_utc"] == (
+        "2026-12-11T09:00:00.123000+00:00"
+    )
+
+
 def test_probe_fails_closed_when_terminal_is_disconnected():
     mt5 = FakeMT5(connected=False)
     with pytest.raises(RuntimeError, match="not connected"):
