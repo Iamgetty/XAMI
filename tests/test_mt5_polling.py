@@ -120,10 +120,11 @@ def test_rejects_backwards_poll_end():
         c.poll_once(end=START + timedelta(seconds=9))
 
 
-def test_rejects_ticks_outside_requested_window():
+def test_history_adapter_filters_ticks_outside_exact_poll_window():
     c, _ = collector([[tick(1796903999000)]])
-    with pytest.raises(RuntimeError, match="outside the requested"):
-        c.poll_once(end=START + timedelta(seconds=10))
+    result = c.poll_once(end=START + timedelta(seconds=10))
+    assert result == ()
+    assert c.totals.successful_polls == 1
 
 
 def test_rejects_full_batch_as_potentially_truncated_without_advancing_cursor():
