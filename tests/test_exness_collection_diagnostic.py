@@ -142,7 +142,7 @@ class EmptyArrayLike:
 def test_collection_diagnostic_accepts_empty_array_like_history_result():
     base = 1796904000000
     mt5 = FakeMT5(
-        responses=[EmptyArrayLike()],
+        responses=[EmptyArrayLike(), EmptyArrayLike()],
         latest=[tick(base + 100), tick(base + 100), tick(base + 100)],
     )
     result = run_collection_diagnostic(
@@ -151,5 +151,5 @@ def test_collection_diagnostic_accepts_empty_array_like_history_result():
         sleep=lambda _: None,
     )
     assert result["summary"]["fetched_rows"] == 0
-    assert result["summary"]["empty_polls"] == 1
+    assert result["summary"]["empty_polls"] == 2
     assert mt5.calls[-1] == ("shutdown",)
