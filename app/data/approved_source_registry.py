@@ -169,6 +169,18 @@ class ApprovedSourceIngestionService:
             retention_expires_at=self.retention_deadline(grant, archived_at=ingested_at),
         )
 
+    def archive_many(self, events: Iterable[tuple[ProviderEvent, datetime]]) -> tuple[int, ...]:
+        """Rights-check a complete batch, then commit all rows atomically."""
+        prepared = []
+        for event, ingested_at in events:
+            grant = self.validate_archive(event, ingested_at=ingested_at)
+            prepared.append({
+                "observation": event.observation, "payload": event.payload,
+                "content_type": event.content_type, "source_event_id": event.source_event_id,
+                "retention_expires_at": self.retention_deadline(grant, archived_at=ingested_at),
+            })
+        return self.store.append_many(prepared)
+
     def authorize_use(
         self, observation: GoldMarketObservation, *, purpose: PermittedPurpose, at: datetime,
     ) -> ApprovedSourceGrant:
