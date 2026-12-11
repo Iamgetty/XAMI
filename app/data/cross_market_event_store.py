@@ -29,6 +29,7 @@ class StoredCrossMarketEvent:
     payload: bytes
     sha256: str
     source_event_id: str | None
+    retention_expires_at: datetime | None
 
 
 class CrossMarketEventStore:
@@ -79,6 +80,7 @@ class CrossMarketEventStore:
                     source_event_id TEXT,
                     rights_status TEXT NOT NULL CHECK (rights_status IN ('research_approved','commercial_approved')),
                     rights_evidence_ref TEXT NOT NULL CHECK (length(trim(rights_evidence_ref)) > 0),
+                    retention_expires_at TEXT,
                     UNIQUE(provider, feed_id, instrument, market_type, contract_month, source_event_id)
                 )
             """)
@@ -91,10 +93,34 @@ class CrossMarketEventStore:
                 BEFORE UPDATE ON cross_market_raw_events
                 BEGIN SELECT RAISE(ABORT, 'cross_market_raw_events is append-only'); END
             """)
+            columns = {row[1] for row in db.execute('PRAGMA table_info(cross_market_raw_events)')}
+            if 'retention_expires_at' not in columns:
+                db.execute('ALTER TABLE cross_market_raw_events ADD COLUMN retention_expires_at TEXT')
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS cross_market_retention_purge_guard (
+                    id INTEGER PRIMARY KEY CHECK (id = 1), active INTEGER NOT NULL CHECK (active IN (0,1))
+                )
+            """)
+            db.execute('INSERT OR IGNORE INTO cross_market_retention_purge_guard(id, active) VALUES (1, 0)')
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS cross_market_retention_purge_log (
+                    purge_id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL,
+                    purged_at TEXT NOT NULL, provider TEXT NOT NULL, feed_id TEXT NOT NULL,
+                    instrument TEXT NOT NULL, market_type TEXT NOT NULL, payload_sha256 TEXT NOT NULL,
+                    retention_expires_at TEXT NOT NULL
+                )
+            """)
+            db.execute("""CREATE TRIGGER IF NOT EXISTS cross_market_retention_log_no_update
+                BEFORE UPDATE ON cross_market_retention_purge_log
+                BEGIN SELECT RAISE(ABORT, 'cross_market_retention_purge_log is append-only'); END""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS cross_market_retention_log_no_delete
+                BEFORE DELETE ON cross_market_retention_purge_log
+                BEGIN SELECT RAISE(ABORT, 'cross_market_retention_purge_log is append-only'); END""")
             db.execute("""
                 CREATE TRIGGER IF NOT EXISTS cross_market_events_no_delete
                 BEFORE DELETE ON cross_market_raw_events
-                BEGIN SELECT RAISE(ABORT, 'cross_market_raw_events is append-only'); END
+                WHEN (SELECT active FROM cross_market_retention_purge_guard WHERE id=1) != 1
+                BEGIN SELECT RAISE(ABORT, 'cross_market_raw_events requires audited retention purge'); END
             """)
 
     def append(
@@ -104,6 +130,7 @@ class CrossMarketEventStore:
         payload: bytes,
         content_type: str = "application/octet-stream",
         source_event_id: str | None = None,
+        retention_expires_at: datetime | None = None,
     ) -> int:
         """Persist approved normalized metadata and the exact original payload bytes."""
         if not isinstance(observation, GoldMarketObservation):
@@ -123,6 +150,7 @@ class CrossMarketEventStore:
 
         source_time = _utc_iso(observation.source_timestamp, "source_timestamp")
         received = _utc_iso(observation.received_at, "received_at")
+        retention_expiry = _utc_iso(retention_expires_at, "retention_expires_at") if retention_expires_at is not None else None
         contract_month = observation.contract_month or ""
         bid, ask = str(observation.bid), str(observation.ask)
         digest = hashlib.sha256(payload).hexdigest()
@@ -147,6 +175,7 @@ class CrossMarketEventStore:
                         and existing["quote_unit"] == observation.quote_unit
                         and existing["rights_status"] == observation.rights_status
                         and existing["rights_evidence_ref"] == observation.rights_evidence_ref
+                        and existing["retention_expires_at"] == retention_expiry
                         and existing["content_type"] == content_type
                     )
                     if not same:
@@ -158,14 +187,14 @@ class CrossMarketEventStore:
                     provider, feed_id, instrument, market_type, contract_month,
                     source_timestamp, received_at, bid, ask, currency, quote_unit,
                     content_type, payload, payload_sha256, source_event_id,
-                    rights_status, rights_evidence_ref
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    rights_status, rights_evidence_ref, retention_expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 observation.provider, observation.feed_id, observation.instrument,
                 observation.market_type, contract_month, source_time, received,
                 bid, ask, observation.currency, observation.quote_unit, content_type,
                 sqlite3.Binary(payload), digest, source_event_id,
-                observation.rights_status, observation.rights_evidence_ref,
+                observation.rights_status, observation.rights_evidence_ref, retention_expiry,
             ))
             return int(cursor.lastrowid)
 
@@ -185,6 +214,7 @@ class CrossMarketEventStore:
             event_id=int(row["event_id"]), observation=observation,
             content_type=row["content_type"], payload=payload,
             sha256=row["payload_sha256"], source_event_id=row["source_event_id"],
+            retention_expires_at=datetime.fromisoformat(row["retention_expires_at"]) if row["retention_expires_at"] else None,
         )
 
     def iter_events_after_id(
@@ -223,3 +253,42 @@ class CrossMarketEventStore:
         with self._connect() as db:
             rows = db.execute("PRAGMA integrity_check").fetchall()
         return tuple(str(row[0]) for row in rows)
+
+
+    def purge_expired(self, *, as_of: datetime) -> tuple[int, ...]:
+        """Delete only expired payloads, recording an immutable audit entry per event."""
+        cutoff = _utc_iso(as_of, 'as_of')
+        purged_at = cutoff
+        with self._connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            rows = db.execute("""
+                SELECT event_id, provider, feed_id, instrument, market_type,
+                       payload_sha256, retention_expires_at
+                FROM cross_market_raw_events
+                WHERE retention_expires_at IS NOT NULL AND retention_expires_at <= ?
+                ORDER BY event_id
+            """, (cutoff,)).fetchall()
+            if not rows:
+                db.commit()
+                return ()
+            db.execute('UPDATE cross_market_retention_purge_guard SET active=1 WHERE id=1')
+            for row in rows:
+                db.execute("""
+                    INSERT INTO cross_market_retention_purge_log(
+                        event_id, purged_at, provider, feed_id, instrument, market_type,
+                        payload_sha256, retention_expires_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, (row['event_id'], purged_at, row['provider'], row['feed_id'],
+                      row['instrument'], row['market_type'], row['payload_sha256'],
+                      row['retention_expires_at']))
+            ids = tuple(int(row['event_id']) for row in rows)
+            db.executemany('DELETE FROM cross_market_raw_events WHERE event_id=?', ((event_id,) for event_id in ids))
+            db.execute('UPDATE cross_market_retention_purge_guard SET active=0 WHERE id=1')
+            db.commit()
+            return ids
+
+    def retention_purge_audit(self) -> tuple[dict[str, object], ...]:
+        """Return metadata-only purge evidence; original payloads are not retained here."""
+        with self._connect() as db:
+            rows = db.execute('SELECT * FROM cross_market_retention_purge_log ORDER BY purge_id').fetchall()
+        return tuple(dict(row) for row in rows)
