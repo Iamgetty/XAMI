@@ -128,10 +128,11 @@ def test_pipeline_does_not_acknowledge_when_archive_fails_and_retries_pending(tm
         def validate_archive(self, item, *, ingested_at):
             return ingestion.validate_archive(item, ingested_at=ingested_at)
 
-        def archive(self, item, *, ingested_at):
+        def archive_many(self, items):
             self.calls += 1
-            if self.calls == 2:
-                raise RuntimeError("simulated archive failure")
+            raise RuntimeError("simulated atomic batch failure")
+
+        def archive(self, item, *, ingested_at):
             return ingestion.archive(item, ingested_at=ingested_at)
 
     failing = TickFeedArchivePipeline(
@@ -151,6 +152,5 @@ def test_pipeline_does_not_acknowledge_when_archive_fails_and_retries_pending(tm
     result = retry.collect_and_archive_once()
     assert len(result.archived_event_ids) == 2
     assert collector.pending_result is None
-    # First insert was committed before the simulated failure; at-least-once
-    # retry can duplicate it, which is documented rather than hidden.
-    assert len(list(store.iter_events_after_id("TickFeed", "tickfeed-rest-ticks"))) == 3
+    # The failed atomic batch leaves no partial archive; retry commits both rows.
+    assert len(list(store.iter_events_after_id("TickFeed", "tickfeed-rest-ticks"))) == 2
