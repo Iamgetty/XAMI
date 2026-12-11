@@ -171,8 +171,8 @@ def test_snapshot_separates_market_event_time_from_decision_availability_time():
         bid=2006, ask=2006.1, currency="USD", quote_unit="USD/oz",
         rights_status="research_approved", rights_evidence_ref="approved-test-rights",
     )
-    context.ingest(future_market_event)
     context.ingest(late_arrival)
+    context.ingest(future_market_event)
     state, = context.snapshot(
         as_of=T0 + timedelta(seconds=1, milliseconds=500),
         received_as_of=T0 + timedelta(seconds=2),
