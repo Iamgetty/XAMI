@@ -464,3 +464,12 @@ The MT5 polling bridge now snapshots the collector checkpoint before polling and
 - Added `evaluate_engine_walk_forward` and `evaluate_engine_untouched_holdout` to connect the integrated decision engine to the existing bid/ask-aware cost evaluator. Each fold receives a fresh engine warmed only on quotes before its test window; signal targets are changed only when the action changes so evaluator latency is not perpetually reset.
 - Exact PR head `2477370e11dc6f7de5e65a672379460376349625` passed GitHub Actions run #48798027795: **397 passed, 1 existing Starlette/httpx deprecation warning**.
 - These are evaluation mechanics, not a profitability result. No research-approved real XAUUSD dataset is currently connected; the Exness observations and TickFeed candidate are not approved for retention/model research. No live feed, real-money order routing, merge or deployment is enabled.
+
+
+## Approved-data walk-forward runner — 2026-12-11
+- Added `app/evaluation/approved_walk_forward.py` and `tests/test_approved_walk_forward.py`.
+- The runner refuses datasets without `research_approved` or `commercial_approved` rights, verifies SHA-256 and provider/feed identity, enforces UTC coverage, and fails closed on malformed rows.
+- It runs the integrated decision engine through expanding chronological folds, warms each fold only on prior observations, applies the bid/ask-aware cost evaluator, and reports a separately reserved untouched holdout. It emits dataset hash, fold boundaries, execution assumptions and limitations as JSON.
+- Command documented in `docs/research/cost-aware-paper-backtest.md`. Example partition sizes are illustrative and must be selected from measured cadence and intended horizons.
+- Exact PR head `d1869c2850b3d73d1a87e7013f4c2f91adbdbde5` passed CI run #48800811362: **400 passed, 1 existing Starlette/httpx deprecation warning**.
+- No real dataset has been approved or run. Synthetic fixtures validate the runner only. No strategy performance conclusion, deployment, merge or live order routing is implied.
