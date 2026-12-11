@@ -33,3 +33,6 @@ The integrated decision engine now consumes the existing `CausalBehaviourEngine`
 
 ## Breakout state checkpoint continuity
 The causal behaviour engine now exports and validates its own versioned checkpoint, including its rolling quote window, provider/cursor identity, pending breakout confirmation counter and last breakout status. The integrated decision-engine checkpoint now uses version 2 and includes this complete behaviour state, so older version-1 decision checkpoints are rejected rather than silently losing breakout context. Restore reconstructs the current behaviour snapshot without synthesizing a new market observation. Tests cover pending-breakout restart continuity and malformed pending state.
+
+## Breakout rejection recovery
+A rejected breakout is now exposed for the rejection observation only. On the next quote, the causal behaviour engine clears that transient rejection and evaluates the new quote against the prior rolling range. This prevents one failed breakout from leaving the integrated decision engine permanently vetoed. A subsequent attempt must still pass the normal candidate/acceptance process. The change does not treat the next quote as proof of a valid breakout and does not alter directional thresholds. A deterministic regression test verifies the rejection state clears on the following observation.
