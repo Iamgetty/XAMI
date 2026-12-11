@@ -245,3 +245,8 @@ The MT5 polling-to-intelligence bridge treats a poll-end gap larger than the col
 ## Repeated terminal failures and recovery regression
 
 Synthetic bridge coverage now exercises two consecutive MT5 history API failures between successful polling windows. Failed attempts leave the successful collector cursor and decision-engine cursor unchanged, preserve failure counters, and do not produce decisions. When polling resumes beyond the configured overlap horizon, the bridge flags a continuity break and resets the paper decision window before processing recovered observations; the fresh engine returns `NO_TRADE` during warm-up. This validates local failure/recovery mechanics only, not terminal reconnection behavior or complete history recovery.
+
+
+## Atomic collection-to-intelligence handoff
+
+The MT5 polling bridge now snapshots the collector checkpoint before polling and stages the decision engine in a separate candidate instance. It commits the candidate engine and processed cursor only after every newly observed quote in the batch has been accepted. If downstream processing raises, the collector rolls back to its pre-poll checkpoint and the prior engine/cursor remain active, allowing a retry without silently consuming a partial batch. A synthetic regression test injects a failure on the second quote and verifies that a retry receives the full batch. This is an in-process atomicity guarantee only: it does not provide a distributed transaction with an external database or checkpoint store. Persist the combined bridge checkpoint only after downstream durable outputs have committed.
