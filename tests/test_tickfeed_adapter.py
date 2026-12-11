@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 from io import BytesIO
 import json
 
@@ -145,8 +146,8 @@ def test_fetch_live_quote_preserves_snapshot_as_separate_feed_event():
     assert event.observation.feed_id == "tickfeed-rest-live-price"
     assert event.observation.instrument == "XAUUSD"
     assert event.observation.market_type == "spot_otc"
-    assert event.observation.bid == 3718.89
-    assert event.observation.ask == 3719.04
+    assert event.observation.bid == Decimal("3718.89")
+    assert event.observation.ask == Decimal("3719.04")
     assert event.observation.source_timestamp == datetime(2026, 12, 11, 20, 9, 53, 882000, tzinfo=UTC)
     assert event.observation.received_at == RECEIVED
     assert event.payload == json.dumps(payload, separators=(",", ":")).encode()
