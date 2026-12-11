@@ -9,10 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from statistics import median
-from typing import Iterable
+from typing import Callable, Iterable
 
 from app.data.cross_market_event_store import CrossMarketEventStore
-from app.intelligence.cross_market import CrossMarketGoldContext, GoldMarketState
+from app.intelligence.cross_market import CrossMarketGoldContext, GoldMarketObservation, GoldMarketState
 
 
 def _utc(value: datetime, name: str) -> datetime:
@@ -44,6 +44,18 @@ class SourceClockDiagnostics:
 
 
 @dataclass(frozen=True, slots=True)
+class ContinuityGap:
+    provider: str
+    feed_id: str
+    instrument: str
+    market_type: str
+    contract_month: str | None
+    session_id: str
+    previous_event_id: int
+    next_event_id: int
+    gap: timedelta
+
+@dataclass(frozen=True, slots=True)
 class CrossMarketReplayResult:
     states: tuple[GoldMarketState, ...]
     eligible_event_ids: tuple[int, ...]
@@ -51,6 +63,7 @@ class CrossMarketReplayResult:
     excluded_late_event_ids: tuple[int, ...]
     scanned_high_watermarks: tuple[tuple[ReplayStream, int], ...]
     source_clock_diagnostics: tuple[SourceClockDiagnostics, ...]
+    continuity_gaps: tuple[ContinuityGap, ...]
 
 
 class ReplayIntegrityError(RuntimeError):
@@ -82,9 +95,15 @@ class CrossMarketArchiveReplayer:
         min_observations: int = 2,
         max_streams: int = 32,
         max_observations_per_stream: int = 20_000,
+        session_key: Callable[[GoldMarketObservation], str] | None = None,
+        max_inter_event_gap: timedelta | None = None,
     ) -> CrossMarketReplayResult:
         event_time = _utc(event_time, "event_time")
         availability_time = _utc(availability_time, "availability_time")
+        if (session_key is None) != (max_inter_event_gap is None):
+            raise ValueError('session_key and max_inter_event_gap must be provided together')
+        if max_inter_event_gap is not None and max_inter_event_gap <= timedelta(0):
+            raise ValueError('max_inter_event_gap must be positive')
         selected = tuple(sorted(set(streams)))
         if not selected:
             raise ValueError("at least one replay stream is required")
@@ -153,6 +172,34 @@ class CrossMarketArchiveReplayer:
             min_observations=min_observations,
         )
 
+        continuity_gaps = []
+        if session_key is not None and max_inter_event_gap is not None:
+            by_stream = {}
+            for stored in eligible:
+                by_stream.setdefault(stored.observation.stream_key, []).append(stored)
+            for key, events in sorted(by_stream.items()):
+                previous = None
+                previous_session = None
+                for stored in events:
+                    try:
+                        current_session = session_key(stored.observation)
+                    except Exception as exc:
+                        raise ReplayIntegrityError('session calendar failed during replay') from exc
+                    if not isinstance(current_session, str) or not current_session.strip():
+                        raise ReplayIntegrityError('session calendar must return a non-empty session ID')
+                    if previous is not None and current_session == previous_session:
+                        gap = stored.observation.source_timestamp - previous.observation.source_timestamp
+                        if gap > max_inter_event_gap:
+                            continuity_gaps.append(ContinuityGap(
+                                provider=key[0], feed_id=key[1], instrument=key[2],
+                                market_type=key[3], contract_month=key[4],
+                                session_id=current_session,
+                                previous_event_id=previous.event_id,
+                                next_event_id=stored.event_id, gap=gap,
+                            ))
+                    previous = stored
+                    previous_session = current_session
+
         offsets: dict[ReplayStream, list[float]] = {}
         for stored in eligible:
             obs = stored.observation
@@ -178,4 +225,5 @@ class CrossMarketArchiveReplayer:
             excluded_late_event_ids=tuple(sorted(late_ids)),
             scanned_high_watermarks=tuple(high_watermarks),
             source_clock_diagnostics=diagnostics,
+            continuity_gaps=tuple(continuity_gaps),
         )
