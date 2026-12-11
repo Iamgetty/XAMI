@@ -169,6 +169,19 @@ def test_retention_purge_removes_only_expired_payloads_and_keeps_audit(tmp_path)
     assert store.integrity_check() == ("ok",)
 
 
+def test_append_many_rolls_back_entire_batch_on_conflicting_source_id(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "atomic-batch.sqlite")
+    existing = store.append(observation(), payload=b"original", source_event_id="evt-1")
+    with pytest.raises(ValueError, match="conflicting event data"):
+        store.append_many((
+            {"observation": observation(i=1), "payload": b"new-row"},
+            {"observation": observation(price="2001.00"), "payload": b"conflict",
+             "source_event_id": "evt-1"},
+        ))
+    rows = list(store.iter_events_after_id("vendor-a", "feed-a"))
+    assert [row.event_id for row in rows] == [existing]
+
+
 def test_retention_purge_is_idempotent_and_unexpired_events_remain_immutable(tmp_path):
     store = CrossMarketEventStore(tmp_path / "retention-idempotent.sqlite")
     event_id = store.append(
