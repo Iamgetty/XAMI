@@ -84,6 +84,7 @@ def run_collection_diagnostic(
             raise RuntimeError("MT5 latest tick has no valid time_msc timestamp")
         first_msc = int(first_msc)
         previous_latest_msc = first_msc
+        prior_poll_latest_msc: int | None = None
         emitted_counts: Counter[tuple[int, Decimal, Decimal]] = Counter()
         observed_timestamps: set[int] = set()
         query_durations_ms: list[float] = []
@@ -138,7 +139,7 @@ def run_collection_diagnostic(
                 batch_counts[key] += 1
                 if batch_counts[key] > prior_counts.get(key, 0):
                     new_this_poll += 1
-                    if row_msc <= previous_latest_msc:
+                    if prior_poll_latest_msc is not None and row_msc <= prior_poll_latest_msc:
                         late_this_poll += 1
                     observed_timestamps.add(row_msc)
 
@@ -173,6 +174,7 @@ def run_collection_diagnostic(
                 "late_arrivals_within_overlap": late_this_poll,
             })
             previous_latest_msc = latest_msc
+            prior_poll_latest_msc = latest_msc
             if index + 1 < samples:
                 pause(interval_ms / 1000)
 
