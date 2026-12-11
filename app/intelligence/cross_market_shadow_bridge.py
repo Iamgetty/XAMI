@@ -41,8 +41,6 @@ class CrossMarketShadowDecisionBridge:
             raise ValueError("decision timestamp must be timezone-aware")
         if decision_time.astimezone(timezone.utc) != cross_market.event_time:
             raise ValueError("cross-market event time must match the XAUUSD decision timestamp")
-        if cross_market.availability_time < cross_market.event_time:
-            raise ValueError("cross-market availability cutoff cannot precede event time")
         if cross_market.diagnostic_only is not True:
             raise ValueError("only diagnostic cross-market features may be attached in shadow mode")
         return ShadowEnrichedDecision(decision=decision, cross_market=cross_market)
