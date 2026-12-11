@@ -93,3 +93,10 @@ A correlation or lead/lag feature must be calculated from time-aligned observati
 7. **Audit:** record which source observations and model version contributed to every decision.
 
 Online learning is a target capability, not a claim that the current repository already updates model weights. No model may learn from an unapproved feed, contaminated future label, unverified synthetic outcome or data whose licence excludes retention/model development.
+
+
+## Implemented offline foundation: independent gold-market context streams
+
+`app/intelligence/cross_market.py` now provides a bounded in-memory context primitive for approved broker-CFD, spot/OTC, gold-futures and gold-ETF observations. Each stream is keyed by provider, feed, exact instrument, market type and (for futures) contract month. Observations require source/receive timestamps, currency, quote units and approved rights evidence. The snapshot reports each stream's own return, spread and source/receive age; stale streams expose no current return. It never compares absolute prices between different instruments or silently joins futures rolls.
+
+This is not yet live multi-provider ingestion, durable storage, cross-market decision integration or continuous model-weight learning. It deliberately contains no network adapters and no live execution. The next steps are a rights-aware generalized raw-event archive, event-time alignment and causal cross-market feature integration, followed by candidate-model evaluation.
