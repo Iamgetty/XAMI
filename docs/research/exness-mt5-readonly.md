@@ -240,3 +240,8 @@ This is an explicit operational warning, not proof that market events were lost.
 ## Decision-window reset after collection interruption
 
 The MT5 polling-to-intelligence bridge treats a poll-end gap larger than the collector overlap horizon as a continuity break. Before processing the recovered history, it replaces the paper decision engine with a fresh instance using the same configuration and clears the bridge's processed-tick cursor. This prevents a pre-interruption trend window from carrying directly into post-reconnection decisions. Recovered observations must warm the engine again; until its normal long-horizon requirements are met, output remains `NO_TRADE`. This is a conservative reset, not proof that the history endpoint returned every event in the gap. The collector's durable checkpoint should be saved only after downstream decision persistence commits. Synthetic regression coverage verifies the reset and warm-up behavior; no live trading or automatic reconnect is enabled.
+
+
+## Repeated terminal failures and recovery regression
+
+Synthetic bridge coverage now exercises two consecutive MT5 history API failures between successful polling windows. Failed attempts leave the successful collector cursor and decision-engine cursor unchanged, preserve failure counters, and do not produce decisions. When polling resumes beyond the configured overlap horizon, the bridge flags a continuity break and resets the paper decision window before processing recovered observations; the fresh engine returns `NO_TRADE` during warm-up. This validates local failure/recovery mechanics only, not terminal reconnection behavior or complete history recovery.
