@@ -34,6 +34,8 @@ class TickFeedArchivePipeline:
             raise ValueError("collector must have a durable checkpoint store")
         if not callable(getattr(ingestion, "archive", None)):
             raise TypeError("ingestion must provide the approved archive method")
+        if not callable(getattr(ingestion, "validate_archive", None)):
+            raise TypeError("ingestion must provide non-writing archive validation")
         self.collector = collector
         self.ingestion = ingestion
         self._clock = clock or (lambda: datetime.now(timezone.utc))
@@ -43,8 +45,14 @@ class TickFeedArchivePipeline:
     ) -> TickFeedArchiveResult:
         pending = self.collector.pending_result
         poll = pending if pending is not None else self.collector.poll_once(end_time=end_time)
+        # Validate the entire batch before the first durable write. A bad or
+        # unauthorized later event must not leave an avoidable partial archive.
+        ingestion_times = [self._clock() for _ in poll.events]
+        for event, ingested_at in zip(poll.events, ingestion_times):
+            self.ingestion.validate_archive(event, ingested_at=ingested_at)
+
         archived_ids: list[int] = []
-        for event in poll.events:
-            archived_ids.append(self.ingestion.archive(event, ingested_at=self._clock()))
+        for event, ingested_at in zip(poll.events, ingestion_times):
+            archived_ids.append(self.ingestion.archive(event, ingested_at=ingested_at))
         self.collector.acknowledge_archived(poll)
         return TickFeedArchiveResult(poll=poll, archived_event_ids=tuple(archived_ids))
