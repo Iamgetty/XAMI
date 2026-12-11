@@ -165,8 +165,18 @@ class CrossMarketArchiveConsumer:
         if any(event.observation.provider != batch.provider or event.observation.feed_id != batch.feed_id
                for event in batch.events):
             raise ValueError("batch contains an event from another provider/feed")
-        if tuple(sorted(event.event_id for event in batch.events)) != tuple(event.event_id for event in batch.events):
-            raise ValueError("batch event IDs must be strictly ordered")
+        ids = tuple(event.event_id for event in batch.events)
+        if any(left >= right for left, right in zip(ids, ids[1:])) or ids[0] <= batch.previous_event_id:
+            raise ValueError("batch event IDs must be strictly ordered after the previous cursor")
+        archived = tuple(itertools.islice(
+            self.archive.iter_events_after_id(batch.provider, batch.feed_id,
+                                               event_id=batch.previous_event_id, batch_size=len(ids)),
+            len(ids),
+        ))
+        if tuple(event.event_id for event in archived) != ids:
+            raise ValueError("batch does not match the next contiguous archived feed events")
+        if any(not self.archive.verify_event(event_id) for event_id in ids):
+            raise ValueError("batch contains an archived payload hash mismatch")
         return self.checkpoints.commit(
             batch.consumer_id, batch.provider, batch.feed_id,
             expected_previous_event_id=batch.previous_event_id,
