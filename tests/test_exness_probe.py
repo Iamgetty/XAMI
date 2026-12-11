@@ -22,10 +22,10 @@ class FakeMT5:
             trade_mode=4,
         )
         self.tick = tick or SimpleNamespace(
-            time_msc=1796983200123, bid=4200.10, ask=4200.20
+            time_msc=1796979600123, bid=4200.10, ask=4200.20
         )
         self.history = history if history is not None else [
-            {"time_msc": 1796983199000}, {"time_msc": 1796983200000}
+            {"time_msc": 1796979599000}, {"time_msc": 1796979600000}
         ]
         self.calls = []
 
@@ -87,7 +87,7 @@ def test_probe_rejects_any_symbol_other_than_exact_xauusdm():
 
 def test_probe_rejects_invalid_bid_ask_and_still_shuts_down():
     mt5 = FakeMT5(tick=SimpleNamespace(
-        time_msc=1796983200123, bid=4200.20, ask=4200.10
+        time_msc=1796979600123, bid=4200.20, ask=4200.10
     ))
     with pytest.raises(RuntimeError, match="invalid bid/ask"):
         run_probe(mt5, now=NOW)
