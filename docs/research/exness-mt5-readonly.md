@@ -135,3 +135,9 @@ Authorization is recorded, but no MT5 desktop session was available during this 
 
 ### Secondary source
 Investigate a second XAUUSD bid/ask provider independently. A candidate is not approved merely because it offers a free tier, WebSocket, or millisecond timestamps. Written permission must explicitly cover automated research/model development, storage, derived data, backtesting and intended downstream use. Do not substitute futures or CFDs without clear labelling and explicit user approval.
+
+
+## One-shot terminal probe (no file writes)
+Added `python -m app.data.exness_probe --history-seconds 60` as a one-shot diagnostic for the user's Windows machine with MT5 already open and authenticated. It is intentionally restricted to the exact `XAUUSDm` symbol, calls MT5 initialization without login arguments, verifies terminal connectivity, reads the terminal-reported contract fields, one latest bid/ask quote and a bounded recent history count/coverage summary, then shuts down the Python bridge. It does not call account_info, expose account identifiers, write files, start a background collector or call any trading method. Output is stdout JSON only.
+
+The terminal-reported specification is evidence to inspect, not automatically an independently verified broker contract. Compare it with the applicable Exness specification before constructing `MT5InstrumentSpecification`. A 60-second history count is a small connectivity/history probe, not a completeness or cadence guarantee. Data-use rights remain a separate gate. Synthetic probe tests are in `tests/test_exness_probe.py`.
