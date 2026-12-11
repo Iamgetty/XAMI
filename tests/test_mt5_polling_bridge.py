@@ -206,7 +206,10 @@ def test_failed_engine_batch_rolls_back_collector_and_engine_atomically(monkeypa
     assert bridge.last_processed_timestamp is None
     assert bridge.engine._last_timestamp is None
 
-    # A retry sees the same complete batch rather than a silently consumed cursor.
+    # The scripted terminal returns the same history batch on retry.
+    collector.source.mt5.responses.append([
+        quote(1796904009100), quote(1796904009200), quote(1796904009300)
+    ])
     retry = bridge.poll_once(end=START + timedelta(seconds=10))
     assert len(retry.decisions) == 3
     assert collector.last_poll_end == START + timedelta(seconds=10)
