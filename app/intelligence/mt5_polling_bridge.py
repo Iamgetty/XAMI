@@ -134,15 +134,17 @@ class MT5PollingIntelligenceBridge:
         collector_before = self.collector.checkpoint_state()
         prior_engine = self.engine
         prior_cursor = self._last_processed_timestamp
+        # The collector already handles terminal-query failures transactionally
+        # and records their failure counters. Do not roll those counters back.
+        quotes = self.collector.poll_once(end=end)
+        metrics = self.collector.last_metrics
+        if metrics is None:
+            raise RuntimeError("collector completed without successful poll metrics")
+        continuity_break = (
+            metrics.poll_gap is not None
+            and metrics.poll_gap > self.collector.overlap
+        )
         try:
-            quotes = self.collector.poll_once(end=end)
-            metrics = self.collector.last_metrics
-            if metrics is None:
-                raise RuntimeError("collector completed without successful poll metrics")
-            continuity_break = (
-                metrics.poll_gap is not None
-                and metrics.poll_gap > self.collector.overlap
-            )
             candidate_engine = (
                 IntegratedDecisionEngine(prior_engine.config)
                 if continuity_break
