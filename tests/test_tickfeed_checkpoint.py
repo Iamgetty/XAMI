@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.data.tickfeed_checkpoint import TickFeedCheckpointStore
-from app.data.tickfeed_collector import TickFeedIncrementalCollector
+from app.data.tickfeed_collector import TickFeedIncrementalCollector, TickFeedRateBudgetExceeded
 from app.data.tickfeed_adapter import TickFeedTickPage
 from app.data.approved_source_registry import ProviderEvent
 from app.intelligence.cross_market import GoldMarketObservation
@@ -91,3 +91,27 @@ def test_checkpoint_does_not_advance_before_archive_acknowledgement(tmp_path):
     assert restarted.cursor == T0
     replay = restarted.poll_once(end_time=T0 + timedelta(seconds=1))
     assert replay.events == (tick,)
+
+
+
+def test_rolling_request_budget_survives_process_restart(tmp_path):
+    checkpoint = TickFeedCheckpointStore(tmp_path / "collector.sqlite")
+    collector = TickFeedIncrementalCollector(
+        FakeAdapter([]), start_time=T0, overlap=timedelta(milliseconds=100),
+        max_requests_per_minute=1, checkpoint_store=checkpoint,
+        clock=lambda: T0 + timedelta(seconds=1),
+    )
+    result = collector.poll_once(end_time=T0 + timedelta(seconds=1))
+    collector.acknowledge_archived(result)
+
+    restarted = TickFeedIncrementalCollector(
+        FakeAdapter([]), start_time=T0, overlap=timedelta(milliseconds=100),
+        max_requests_per_minute=1, checkpoint_store=checkpoint,
+        clock=lambda: T0 + timedelta(seconds=2),
+    )
+    try:
+        restarted.poll_once(end_time=T0 + timedelta(seconds=2))
+    except TickFeedRateBudgetExceeded:
+        pass
+    else:
+        raise AssertionError("restart must not reset TickFeed request budget")
