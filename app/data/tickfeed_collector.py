@@ -138,7 +138,7 @@ class TickFeedIncrementalCollector:
             signature = self._signature(event)
             source_time = event.observation.source_timestamp.astimezone(timezone.utc)
             current_counts[signature] += 1
-            if source_time <= self._cursor and previously_seen[signature] > 0:
+            if previously_seen[signature] > 0:
                 previously_seen[signature] -= 1
                 continue
             emitted.append(event)
