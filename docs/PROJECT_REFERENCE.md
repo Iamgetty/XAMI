@@ -607,3 +607,14 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 ### Exness collection diagnostic regression checkpoint (2026-12-11)
 - Re-read `app/data/exness_collection_diagnostic.py` and its tests. The prior NumPy-like empty-result truth-value failure is handled using an explicit `len(rows) == 0` check, and `tests/test_exness_collection_diagnostic.py::test_collection_diagnostic_accepts_empty_array_like_history_result` covers it.
 - The diagnostic remains bounded, stdout-only and read-only. It does not persist events or establish lossless capture. Batch 1 still requires a real authenticated MT5 desktop run, history/continuity inspection and current contract/session verification.
+
+## TickFeed supplier onboarding and adapter checkpoint (2026-12-11)
+- User identified **Exness and TickFeed** as the approved suppliers for XAMI.
+- Exness remains the sole execution route through the user's MT5 terminal and exact broker symbol `XAUUSDm`; TickFeed is an independent XAUUSD spot-market intelligence/history source only.
+- User explicitly confirmed that TickFeed approval covers **raw-data retention**. The approved retention duration has not yet been supplied, so no TickFeed grant has been populated and no raw events may be archived until a concrete retention limit is registered.
+- Model-training permission is not inferred from retention approval. Keep the `model_training` purpose disabled until separately confirmed in the supplier grant. Cloud processing, redistribution and commercial/multi-user use also remain individually gated.
+- Added `app/data/tickfeed_adapter.py`: read-only REST access to `GET /v1/ticks/XAUUSD`, bounded page size, exact TickFeed response bytes retained in each event, millisecond UTC source timestamps, local receive timestamps, chronology and instrument validation, and explicit pagination cursor exposure. No credentials are stored in source; API key is read from `TICKFEED_API_KEY`.
+- The adapter intentionally does not auto-follow pagination, archive events, deduplicate equal timestamps, or call the live price endpoint. TickFeed does not provide a unique event ID per tick in this response; same-millisecond events remain distinct. The adapter returns one page and exposes `next_start_time` for the caller to checkpoint and request the next page.
+- The adapter requires an explicit rights evidence reference and rights status. It must still pass through `ApprovedSourceIngestionService` and an exact supplier grant before persistence.
+- Added `tests/test_tickfeed_adapter.py` for normalization, same-millisecond events, pagination, instrument/chronology validation, timezone requirements, secret header handling and bounds. GitHub Actions exact-head validation is pending.
+- No API key was configured, no TickFeed request was made, no supplier data was ingested, and no Exness account was modified. This is code on the staging branch only; no deployment or live trading.
