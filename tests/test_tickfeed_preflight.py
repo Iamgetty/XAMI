@@ -37,8 +37,10 @@ def test_preflight_free_checks_only_and_does_not_reveal_key(monkeypatch):
     assert result["status"] == "authenticated"
     assert result["xauusd_listed"] is True
     assert result["sample_tick_requested"] is False
+    assert result["live_price_requested"] is False
     assert len(calls) == 2
     assert all("/v1/ticks/" not in url for url in calls)
+    assert all("/v1/price/" not in url for url in calls)
 
 
 def test_preflight_sample_tick_is_explicit(monkeypatch):
@@ -61,6 +63,53 @@ def test_preflight_sample_tick_is_explicit(monkeypatch):
     assert result["sample_tick_count"] == 1
     assert result["sample_request_cost_header"] == "0.002 USD"
     assert any("/v1/ticks/XAUUSD" in url for url in calls)
+
+
+def test_preflight_live_price_is_explicit_and_validates_quote(monkeypatch):
+    calls = []
+
+    def fake_open(request, timeout):
+        calls.append(request.full_url)
+        if request.full_url.endswith("/v1/usage"):
+            return FakeResponse({"balance": "12 USD"})
+        if request.full_url.endswith("/v1/symbols"):
+            return FakeResponse({"symbols": [{"symbol": "XAUUSD"}]})
+        return FakeResponse({
+            "symbol": "XAUUSD",
+            "bid": 3718.89,
+            "ask": 3719.04,
+            "spread": 0.15,
+            "tick_time": "2026-12-11T20:09:53.882000Z",
+            "age_seconds": 0.558,
+            "freshness": "fresh",
+            "market_open": True,
+            "source": "live",
+        })
+
+    monkeypatch.setattr(preflight, "urlopen", fake_open)
+    result = preflight.run_preflight(api_key="secret-test-key", live_price=True)
+    assert result["live_price_requested"] is True
+    assert result["live_price"]["bid"] == 3718.89
+    assert result["live_price"]["ask"] == 3719.04
+    assert result["live_price"]["freshness"] == "fresh"
+    assert any(url.endswith("/v1/price/XAUUSD") for url in calls)
+    assert not any("/v1/ticks/" in url for url in calls)
+
+
+def test_preflight_rejects_invalid_live_price_quote(monkeypatch):
+    def fake_open(request, timeout):
+        if request.full_url.endswith("/v1/usage"):
+            return FakeResponse({"balance": "12 USD"})
+        if request.full_url.endswith("/v1/symbols"):
+            return FakeResponse({"symbols": [{"symbol": "XAUUSD"}]})
+        return FakeResponse({
+            "symbol": "XAUUSD", "bid": 3720.0, "ask": 3719.0,
+            "tick_time": "2026-12-11T20:09:53Z", "age_seconds": 0.1,
+        })
+
+    monkeypatch.setattr(preflight, "urlopen", fake_open)
+    with pytest.raises(preflight.TickFeedPreflightError, match="invalid live XAUUSD quote"):
+        preflight.run_preflight(api_key="secret-test-key", live_price=True)
 
 
 def test_preflight_requires_api_key():
