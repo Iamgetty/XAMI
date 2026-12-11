@@ -145,7 +145,10 @@ class ApprovedSourceIngestionService:
         self.registry = registry
         self.store = store
 
-    def archive(self, event: ProviderEvent, *, ingested_at: datetime) -> int:
+    def validate_archive(self, event: ProviderEvent, *, ingested_at: datetime) -> ApprovedSourceGrant:
+        """Validate exact archive permission and event evidence without writing."""
+        if not isinstance(event, ProviderEvent):
+            raise TypeError("event must be a ProviderEvent")
         observation = event.observation
         grant = self.registry.authorize(
             provider=observation.provider, feed_id=observation.feed_id,
@@ -156,8 +159,12 @@ class ApprovedSourceIngestionService:
             raise SourceApprovalError("event rights evidence does not match the registered supplier grant")
         if observation.rights_status != grant.rights_status:
             raise SourceApprovalError("event rights status does not match the registered supplier grant")
+        return grant
+
+    def archive(self, event: ProviderEvent, *, ingested_at: datetime) -> int:
+        grant = self.validate_archive(event, ingested_at=ingested_at)
         return self.store.append(
-            observation, payload=event.payload, content_type=event.content_type,
+            event.observation, payload=event.payload, content_type=event.content_type,
             source_event_id=event.source_event_id,
             retention_expires_at=self.retention_deadline(grant, archived_at=ingested_at),
         )
