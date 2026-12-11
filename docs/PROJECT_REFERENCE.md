@@ -511,3 +511,10 @@ The repository currently contains a causal, rule-based XAUUSD paper decision eng
 7. Run sustained paper/shadow operation, independent safety review and explicit user authorization before any live trading.
 
 No provider, dataset, model performance, live feed, autonomous execution, deployment or launch readiness is implied by documenting this target.
+
+
+## Cross-market gold context foundation — 2026-12-11
+
+Added `app/intelligence/cross_market.py` with a bounded, rights-gated `CrossMarketGoldContext` and deterministic tests in `tests/test_cross_market.py`. It accepts independently identified broker-CFD, spot/OTC, gold-futures and gold-ETF bid/ask observations; requires approved rights evidence, provider/feed/instrument identity, source and receive timestamps, currency and quote units; requires explicit futures contract month; and enforces strict per-stream chronology and bounded capacity.
+
+The component emits per-stream freshness and within-instrument return snapshots. It never compares absolute ETF/futures/CFD/spot prices, merges providers, rolls futures contracts together, forward-fills stale data, or converts a stale stream into a current directional signal. It is an offline context primitive only: no vendor adapter, durable multi-market archive, live cross-market synchronizer, model learner, decision-engine integration, execution or deployment is added. It is not yet connected to the XAUUSD decision path. The next integration stage must add instrument-aware raw-event persistence and a time-aligned feature interface, then test it against authorized source samples.
