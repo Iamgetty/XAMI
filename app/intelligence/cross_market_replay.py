@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from statistics import median
-from typing import Iterable, Mapping
+from typing import Iterable
 
 from app.data.cross_market_event_store import CrossMarketEventStore
 from app.intelligence.cross_market import CrossMarketGoldContext, GoldMarketState
@@ -85,15 +85,10 @@ class CrossMarketArchiveReplayer:
     ) -> CrossMarketReplayResult:
         event_time = _utc(event_time, "event_time")
         availability_time = _utc(availability_time, "availability_time")
-        if availability_time < event_time:
-            # These clocks are independent; this is unusual but valid for
-            # providers with clock skew. Do not silently rewrite either one.
-            pass
         selected = tuple(sorted(set(streams)))
         if not selected:
             raise ValueError("at least one replay stream is required")
 
-        scanned = []
         eligible = []
         future_ids = []
         late_ids = []
@@ -104,7 +99,6 @@ class CrossMarketArchiveReplayer:
                 stream.provider, stream.feed_id, event_id=0
             ):
                 last_id = max(last_id, stored.event_id)
-                scanned.append(stored)
                 if self.verify_payloads and not self.store.verify_event(stored.event_id):
                     raise ReplayIntegrityError(
                         f"archived payload hash mismatch for event {stored.event_id}"
