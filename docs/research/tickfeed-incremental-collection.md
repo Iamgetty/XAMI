@@ -1,0 +1,38 @@
+# TickFeed incremental collection and latency contract
+
+## Provider capabilities verified against the current TickFeed developer guide
+
+- TickFeed documents REST endpoints, not a WebSocket/push stream.
+- `GET /v1/ticks/XAUUSD` returns individual recorded bid/ask changes, oldest first, with millisecond UTC timestamps.
+- Multiple distinct ticks can share one millisecond. There is no sub-millisecond timestamp, sequence number or tick ID.
+- When a page is truncated, the next page must use the exact provider-supplied `next_start_time`; deriving a cursor from the last tick timestamp can repeat or skip same-millisecond records.
+- The documented account limit is 120 requests per minute across the account. A single tick-history request is billed per started 1,000 returned ticks, not per 1,000 requests.
+- `GET /v1/price/XAUUSD` is a latest-quote snapshot, not a stream. It has a distinct wider spread basis from historical ticks. Never substitute it for historical bid/ask or Exness execution costs.
+- The provider documents a freshness label on the price endpoint. Cached/stale values must never be treated as live.
+
+Official reference: https://tickfeed.pro/developer-guide
+
+## Collector added
+
+`app/data/tickfeed_collector.py` adds a caller-driven `TickFeedIncrementalCollector`:
+
+- Polls the historical tick endpoint over a bounded overlapping source-time window.
+- Follows `next_start_time` exactly across every truncated page.
+- Keeps same-millisecond distinct quote updates.
+- Suppresses already-observed overlap events using timestamp/bid/ask multiplicities rather than timestamp-only or set-based deduplication.
+- Has a configurable rolling-minute request budget capped at the provider's documented 120/min; default is 90/min to leave capacity for health/diagnostic calls.
+- Exposes fetched/emitted/overlap counts, request count and source-time window.
+- Does not create its own timer, thread or background worker. The runtime scheduler must call it at a measured cadence and monitor the remaining provider request budget.
+
+## Important limits
+
+1. This is REST polling, not millisecond push delivery. A caller can schedule polls no faster than the provider's rate limit and actual request latency permits.
+2. Tick timestamps have millisecond precision, not sub-millisecond sequence precision. Exact identical same-millisecond events that arrive late cannot be perfectly distinguished from replay because the provider exposes no unique tick ID.
+3. The collector cursor and overlap ledger are currently in memory. Restart-safe ingestion must recover its start point from the durable archive/checkpoint before starting the provider transport.
+4. The adapter preserves the original response bytes for provenance. Each event in a page currently carries the same page-level response payload; event-level raw payload decomposition is not claimed.
+5. No supplier request has been made by this code change. API key, approved exact feed identity/evidence, rights scope and authorized account sample are still needed before real ingestion.
+6. TickFeed is intelligence input only. Exness MT5 `XAUUSDm` remains the sole intended execution venue; TickFeed's price/spread is not the execution quote.
+
+## Validation
+
+Synthetic unit tests are in `tests/test_tickfeed_collector.py`. They cover provider pagination, multiple same-millisecond ticks, repeated overlap polls, cursor progression across quiet periods and rate-budget fail-closed behavior. These tests do not prove live supplier latency, continuity, data completeness or trading performance.
