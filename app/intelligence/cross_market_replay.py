@@ -41,6 +41,9 @@ class SourceClockDiagnostics:
     min_receive_minus_source_ms: float
     median_receive_minus_source_ms: float
     max_receive_minus_source_ms: float
+    source_timestamp_regressions_in_archive_order: int
+    receive_timestamp_regressions_in_archive_order: int
+    clock_reference_status: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +115,10 @@ class CrossMarketArchiveReplayer:
         future_ids = []
         late_ids = []
         high_watermarks = []
+        clock_offsets: dict[ReplayStream, list[float]] = {}
+        clock_anomalies: dict[ReplayStream, list[int]] = {}
+        previous_archive_times = {}
+        eligible_counts = {}
         for stream in selected:
             last_id = 0
             for stored in self.store.iter_events_after_id(
@@ -123,11 +130,27 @@ class CrossMarketArchiveReplayer:
                         f"archived payload hash mismatch for event {stored.event_id}"
                     )
                 observation = stored.observation
+                source_key = observation.stream_key
+                clock_key = ReplayStream(observation.provider, observation.feed_id)
+                previous_times = previous_archive_times.get(source_key)
+                anomaly_counts = clock_anomalies.setdefault(clock_key, [0, 0])
+                if previous_times is not None:
+                    if observation.source_timestamp <= previous_times[0]:
+                        anomaly_counts[0] += 1
+                    if observation.received_at < previous_times[1]:
+                        anomaly_counts[1] += 1
+                previous_archive_times[source_key] = (observation.source_timestamp, observation.received_at)
+                clock_offsets.setdefault(clock_key, []).append(
+                    (observation.received_at - observation.source_timestamp).total_seconds() * 1000.0
+                )
                 if observation.source_timestamp > event_time:
                     future_ids.append(stored.event_id)
                 elif observation.received_at > availability_time:
                     late_ids.append(stored.event_id)
                 else:
+                    eligible_counts[source_key] = eligible_counts.get(source_key, 0) + 1
+                    if eligible_counts[source_key] > max_observations_per_stream:
+                        raise ReplayIntegrityError('per-stream replay observation capacity exceeded')
                     eligible.append(stored)
             high_watermarks.append((stream, last_id))
 
@@ -200,13 +223,7 @@ class CrossMarketArchiveReplayer:
                     previous = stored
                     previous_session = current_session
 
-        offsets: dict[ReplayStream, list[float]] = {}
-        for stored in eligible:
-            obs = stored.observation
-            key = ReplayStream(obs.provider, obs.feed_id)
-            offsets.setdefault(key, []).append(
-                (obs.received_at - obs.source_timestamp).total_seconds() * 1000.0
-            )
+        offsets = clock_offsets
         diagnostics = tuple(
             SourceClockDiagnostics(
                 provider=key.provider,
@@ -215,6 +232,9 @@ class CrossMarketArchiveReplayer:
                 min_receive_minus_source_ms=min(values),
                 median_receive_minus_source_ms=float(median(values)),
                 max_receive_minus_source_ms=max(values),
+                source_timestamp_regressions_in_archive_order=clock_anomalies.get(key, [0, 0])[0],
+                receive_timestamp_regressions_in_archive_order=clock_anomalies.get(key, [0, 0])[1],
+                clock_reference_status='NOT_CALIBRATED',
             )
             for key, values in sorted(offsets.items())
         )
