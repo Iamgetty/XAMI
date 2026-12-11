@@ -680,3 +680,12 @@ Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is 
 - Added a regression test for the early-start/overlapping-window case.
 - Exact code/test head `be6ec0de4c9d2d5555cee46cb520a8a86bbbc24e` passed GitHub Actions XAMI CI run #676: **538 passed, 1 existing Starlette/httpx deprecation warning**. https://github.com/Iamgetty/XAMI/actions/runs/48894536305.
 - Shadow-only; this does not authorize secondary feeds or alter BUY/SELL/NO_TRADE decisions. Stage 1 remains open pending real-data and rights gates.
+
+
+### Bounded event-time replay window (2026-12-12)
+
+- Fixed archive-growth behavior in `CrossMarketArchiveReplayer`: replay now reads only source events from the requested lookback through a bounded near-future horizon, rather than scanning every historical row from event ID zero. A long-lived feed therefore does not exhaust the per-window observation ceiling merely because its archive is old.
+- Added a SQLite index on provider/feed/source timestamp, a range iterator that retains late arrivals (it does not filter on receive time), and an indexed high-watermark lookup. Payload hashes are still verified for every candidate in the replay window; eligible events still require both event-time and availability-time cutoffs.
+- Future-event diagnostics are intentionally limited to the configured `max_source_age` horizon. Clock-offset and archive-order regression diagnostics now describe the bounded replay candidate window, not the entire lifetime archive. Older events outside the requested lookback cannot affect the reconstructed state.
+- Added a regression test with 20 older archived events plus eligible and near-future observations; the replay succeeds with a three-observation window cap and reports the full append high-watermark.
+- Synthetic mechanics only. No live feed, broker, order routing, deployment or trading was used.
