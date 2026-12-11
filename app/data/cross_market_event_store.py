@@ -179,6 +179,10 @@ class CrossMarketEventStore:
 
         ids = []
         with self._connect() as db:
+            # Serialize identity lookups with inserts across concurrent writers.
+            # Otherwise two processes can both observe a missing provider ID before
+            # either inserts it, turning a valid retry into a uniqueness failure.
+            db.execute('BEGIN IMMEDIATE')
             for (observation, payload, content_type, source_event_id, expiry,
                  source_time, received, contract_month, bid, ask, digest) in prepared:
                 if source_event_id is not None:
