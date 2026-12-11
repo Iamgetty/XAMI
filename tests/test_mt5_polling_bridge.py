@@ -36,7 +36,7 @@ def make_bridge(responses, *, overlap=timedelta(seconds=5)):
     source = MT5ReadOnlyQuoteSource(
         mt5, clock=lambda: START + timedelta(seconds=50)
     )
-    times = iter([0, 10, 20, 30])
+    times = iter([0, 10, 20, 30, 40, 50, 60, 70])
     collector = MT5IncrementalTickCollector(
         source, start=START, overlap=overlap, monotonic_ns=times.__next__
     )
