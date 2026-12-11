@@ -96,8 +96,9 @@ class CrossMarketArchiveReplayer:
 
     This is intentionally an offline replay primitive. It sends no orders and
     never treats source/receive timestamp deltas as measured network latency.
-    The archive event IDs are stable scan cursors; replay reads the complete
-    selected stream history so late-arriving older events remain visible.
+    Replay queries only the source-time window that can affect this decision.
+    Late arrivals within that window remain visible, while the archive high
+    watermark is read independently without scanning older history.
     """
 
     def __init__(self, store: CrossMarketEventStore, *, verify_payloads: bool = True) -> None:
@@ -137,12 +138,14 @@ class CrossMarketArchiveReplayer:
         clock_anomalies: dict[ReplayStream, list[int]] = {}
         previous_archive_times = {}
         scanned_counts = {}
+        window_start = event_time - lookback
+        future_window_end = event_time + max_source_age
         for stream in selected:
-            last_id = 0
-            for stored in self.store.iter_events_after_id(
-                stream.provider, stream.feed_id, event_id=0
+            last_id = self.store.stream_high_watermark(stream.provider, stream.feed_id)
+            for stored in self.store.iter_events_in_source_window(
+                stream.provider, stream.feed_id,
+                start=window_start, end=future_window_end,
             ):
-                last_id = max(last_id, stored.event_id)
                 if self.verify_payloads and not self.store.verify_event(stored.event_id):
                     raise ReplayIntegrityError(
                         f"archived payload hash mismatch for event {stored.event_id}"
