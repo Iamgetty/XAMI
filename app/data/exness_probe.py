@@ -92,7 +92,7 @@ def run_probe(mt5: Any, *, symbol: str = "XAUUSDm", history_seconds: int = 60,
         # millisecond window. Validate timestamps, then retain only rows inside
         # the precise broker-tick interval instead of treating boundary spill
         # as a feed failure.
-        start_msc = int(start.timestamp() * 1000)
+        start_msc = int(start.timestamp()) * 1000 + start.microsecond // 1000
         end_msc = int(source_msc)
         in_window = []
         previous_msc = None
