@@ -385,3 +385,6 @@ Feed-health latency classification now requires an explicit provider-source cloc
 
 ### Breakout rejection recovery
 Fixed a state-machine lockout: `REJECTED_UP` / `REJECTED_DOWN` previously persisted indefinitely when no new breakout was pending, causing the integrated engine to remain at `NO_TRADE` forever after one failed attempt. Rejection is now a one-observation diagnostic; the next quote clears it and is evaluated against the rolling prior range. Any fresh breakout still requires the existing candidate and acceptance sequence. Added a deterministic regression test. Synthetic mechanics only; no real-data performance claim.
+
+### Volatility-shock abstention gate
+Added a conservative decision-engine veto for an unusually large latest quote move. It requires both an absolute move floor (`min_shock_move_bps`) and a range-expansion threshold relative to prior absolute returns (`max_range_expansion`), then emits `NO_TRADE` / `VOLATILITY_SHOCK`. This catches same-direction spikes that the opposing-last-move guard would not catch. Both thresholds are uncalibrated and cadence-dependent; the gate may suppress valid breakouts and needs licensed real-data evaluation. Added deterministic synthetic coverage. No live data or execution path changed.
