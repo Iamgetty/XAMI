@@ -592,3 +592,14 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 - This is staging-branch code; supplier grants are not yet populated, no provider adapter has been connected, and no real supplier data has been ingested.
 
 **Stage 1 is still open.** Supplier approval has been reported by the user, so the remaining Batch 3 work is now to encode each named supplier's exact feed/instrument/purpose grant and implement/test its concrete adapter against an authorized sample. Batch 2's durable incremental consumer checkpoint/commit path and real source-clock qualification also remain. Batch 1 still needs the authenticated Exness desktop continuity/history qualification and exact current contract check. Batch 4 still needs the remaining futures/ETF/macro features and real-data ablation/out-of-sample validation.
+
+### Incremental archive consumer checkpoint (2026-12-11)
+- Added `app/data/cross_market_archive_consumer.py` with per-consumer/per-provider/per-feed SQLite checkpoints, compare-and-swap commits, immutable checkpoint history, bounded batches and restart recovery.
+- Delivery is at-least-once: reading a batch does not advance its cursor. The caller must durably persist its derived output and then acknowledge. If the process stops before acknowledgement, the same events are replayed. Stale concurrent acknowledgements fail rather than overwriting a newer cursor.
+- Acknowledgement verifies the exact next archive event IDs and payload hashes before advancing the checkpoint. This prevents forged batches and skipped events from moving the cursor.
+- Added `tests/test_cross_market_archive_consumer.py` for restart, unacknowledged replay, per-consumer/feed isolation, bounded batches, concurrent conflicts, forged-batch rejection and immutable history.
+- Exact tested code head `dcf499fb3536ce3f7fb2f1a4dc165aa0b16baebf`; GitHub Actions run #595 passed: **492 passed, 1 existing Starlette/httpx deprecation warning**.
+
+**Batch 2 remains open:** calibrated source-clock reference/quality policy and real provider session/calendar validation remain. The replay's receive-minus-source values are diagnostics, not measured network latency; current uncalibrated feeds must remain visibly uncalibrated.
+
+**Supplier onboarding next:** the user reports supplier approvals. The registry and retention-enforced archive boundary are implemented, but supplier names, approved API products/feed IDs, instrument coverage and exact permitted-use terms must be mapped into grant records before any concrete adapter is enabled.
