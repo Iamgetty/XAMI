@@ -528,3 +528,8 @@ Added `app/data/cross_market_event_store.py` and `tests/test_cross_market_event_
 ### Causal cross-market event-time alignment — 2026-12-11
 
 Extended `CrossMarketGoldContext.snapshot` with an optional independent `received_as_of` cutoff. XAUUSD decision replay can now restrict cross-market inputs by both market source/event time and the time each observation became available, preventing future-event and late-arrival lookahead. Source age and receive age use their respective cutoffs; omitting the new argument preserves legacy behavior. Added regression tests for future market events, late arrivals and backward compatibility. This is an alignment primitive only; no archive replay orchestrator, clock-offset correction, decision-engine integration, online learner or execution is added.
+
+
+## Delivery roadmap
+
+See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the current research baseline through live launch and post-launch operations. The immediate next engineering batch is Batch 2: deterministic archive-to-context replay with event-time and availability-time synchronization. Real Exness terminal qualification and written data-use rights remain tracked gates; no live activation without explicit authorization.
