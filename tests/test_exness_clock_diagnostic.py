@@ -68,9 +68,9 @@ def test_clock_diagnostic_separates_first_seen_tick_offsets_from_repeated_tick_a
     mt5 = FakeMT5(tick=[
         SimpleNamespace(time_msc=base_msc + 123),
         SimpleNamespace(time_msc=base_msc + 123),
-        SimpleNamespace(time_msc=base_msc + 373),
-        SimpleNamespace(time_msc=base_msc + 373),
         SimpleNamespace(time_msc=base_msc + 623),
+        SimpleNamespace(time_msc=base_msc + 623),
+        SimpleNamespace(time_msc=base_msc + 1123),
     ])
     wall_values = iter([
         NOW + timedelta(milliseconds=ms)
