@@ -133,24 +133,23 @@ class TickFeedIncrementalCollector:
         # already observed in the overlapping portion; do not set-deduplicate.
         emitted: list[ProviderEvent] = []
         current_counts: Counter[tuple[str, str, str]] = Counter()
+        previously_seen = self._seen.copy()
         for event in fetched:
             signature = self._signature(event)
             source_time = event.observation.source_timestamp.astimezone(timezone.utc)
-            if source_time < self._cursor and self._seen[signature] > 0:
-                self._seen[signature] -= 1
-                continue
-            if source_time == self._cursor and self._seen[signature] > 0:
-                self._seen[signature] -= 1
+            current_counts[signature] += 1
+            if source_time <= self._cursor and previously_seen[signature] > 0:
+                previously_seen[signature] -= 1
                 continue
             emitted.append(event)
-            current_counts[signature] += 1
 
-        # Keep signatures only inside the next overlap window. The event-time
-        # cursor advances monotonically even when the market has no new ticks.
+        # The current overlapping response becomes the new duplicate ledger.
+        # Keeping every observed multiplicity (not just newly emitted events)
+        # prevents the same old tick reappearing on every subsequent poll.
         next_cursor = max(self._cursor, end - self.overlap)
         cutoff = next_cursor - self.overlap
         self._seen = Counter({
-            signature: count for signature, count in (self._seen + current_counts).items()
+            signature: count for signature, count in current_counts.items()
             if datetime.fromisoformat(signature[0]) >= cutoff
         })
         self._cursor = next_cursor
