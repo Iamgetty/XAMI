@@ -618,3 +618,6 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 - The adapter requires an explicit rights evidence reference and rights status. It must still pass through `ApprovedSourceIngestionService` and an exact supplier grant before persistence.
 - Added `tests/test_tickfeed_adapter.py` for normalization, same-millisecond events, pagination, instrument/chronology validation, timezone requirements, secret header handling and bounds. GitHub Actions exact-head validation is pending.
 - No API key was configured, no TickFeed request was made, no supplier data was ingested, and no Exness account was modified. This is code on the staging branch only; no deployment or live trading.
+
+
+**TickFeed adapter CI validation:** Exact tested code/test head `555540ad42477228e33e398878b3897d1e3089cc` passed GitHub Actions XAMI CI run #605: **500 passed, 1 existing Starlette/httpx deprecation warning**. The first run exposed a test-fixture omission after the adapter was hardened to require explicit rights status; the test now supplies that status explicitly. No live TickFeed request was made; validation uses mocked HTTP responses.
