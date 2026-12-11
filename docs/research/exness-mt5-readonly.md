@@ -177,3 +177,16 @@ Next: confirm Windows automatic time synchronization has actually completed, the
 The user confirms Windows system time is accurate and that they synchronized it before the latest probe. Do not keep asking them to resynchronize Windows or assume the PC clock is the cause. The two probe samples still show a large change in source-minus-observation offset (approximately +1.022 s, then -0.624 s). This points to an unresolved difference in MT5 tick timestamp versus local observation semantics, terminal/server clock behavior, or observation timing; the current one-shot probe cannot distinguish these causes. Neither offset is a validated one-way feed-latency measurement.
 
 Next engineering step: add a bounded, read-only clock-diagnostics mode that samples the latest tick repeatedly, brackets each MT5 call with local UTC wall-clock and monotonic timestamps, records call duration and source-time offset, and summarizes offset range/drift without writing files or invoking account/trading methods. Keep this separate from historical batch query completion time. Use it to distinguish local clock jumps from changing source-timestamp offset and MT5 call delay. Do not enable latency-based feed-health rules until this diagnostic has been reviewed and the timestamp semantics are understood.
+
+
+## Bounded MT5 source-clock diagnostic
+
+Added `app/data/exness_clock_diagnostic.py`, runnable on the Windows machine with the authenticated MT5 terminal open:
+
+```powershell
+C:\\Python313\\python.exe -m app.data.exness_clock_diagnostic --samples 20 --interval-ms 250
+```
+
+The diagnostic is restricted to exact broker symbol `XAUUSDm`, samples the latest terminal tick a bounded 2–120 times (default 20), and brackets each `symbol_info_tick` call with local UTC wall-clock and monotonic timestamps. It reports per-call duration, source-minus-local-midpoint offset, a conservative bracket-width uncertainty indicator, offset range/median/first-to-last change, distinct/repeated source timestamps and request-duration summaries. The interval is bounded to 10–5000 ms (default 250 ms). It writes no files, reads no account identifiers, and invokes no order/trading methods; MT5 is shut down in a `finally` block.
+
+Interpretation is deliberately conservative: offset is not one-way network/feed latency; the half-call-duration plus one-millisecond indicator is not a calibrated server-clock uncertainty; repeated latest-tick timestamps do not prove a feed stall; and polling can miss intermediate ticks. This diagnostic does not establish capture completeness, event cadence, or rights to retain/use data. Do not enable latency-based feed-health rules or persistent research ingestion from this output alone. User-confirmed Windows clock synchronization is accepted; do not repeatedly request resynchronization.
