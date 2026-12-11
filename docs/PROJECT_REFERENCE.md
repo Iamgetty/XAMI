@@ -638,3 +638,10 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 - Added `tests/test_tickfeed_checkpoint.py` for restart overlap recovery, no cursor advancement before acknowledgement and persisted request-budget enforcement.
 - Delivery is at-least-once, not exactly-once: a crash after archival but before checkpoint acknowledgement may cause overlap events to be archived again. TickFeed does not provide unique tick IDs, so perfect identity for identical same-ms ticks is unavailable. Caller must acknowledge only after all returned events pass the approved-source archive path.
 - GitHub Actions CI run #625 passed for code/test head `d143cd44b49f2047747fc1c2f0048234f7313f37`: **508 passed, 1 existing warning**. Docs-only follow-up commit `69bb49ddc90ccd6ac3cc1cbf520ffe64ad8f1d10` also passed CI run #626 with the same 508 tests. The collector still has no scheduler, no configured supplier credentials and no real TickFeed collection.
+
+## TickFeed rights-gated archive pipeline (2026-12-11)
+- Added `app/data/tickfeed_archive_pipeline.py`: one-shot caller-invoked pipeline connecting TickFeed incremental collection to `ApprovedSourceIngestionService`. Every event is passed through exact supplier/feed/instrument/purpose authorization and evidence/status matching before archive; the durable collector cursor is acknowledged only after all event archive calls succeed.
+- Added `tests/test_tickfeed_archive_pipeline.py` covering successful rights-gated archive/checkpoint flow and partial-archive failure/retry behavior.
+- CI run #630 passed for implementation/test head `fb6209665571b592818dc39694cbabc4aa81231c`: **510 passed, 1 existing warning**. Documentation follow-up CI is running.
+- If a multi-event archive partially succeeds and then fails, retry may duplicate events already inserted. This path is explicitly at-least-once; it does not claim exactly-once semantics. Cursor does not advance on failed archive.
+- This is not yet an always-on scheduler. No TickFeed credentials or API calls, real supplier ingestion, model-training authorization, Exness MT5 live execution or deployment have been added.
