@@ -645,3 +645,12 @@ See `docs/ROADMAP.md` for the canonical batch-by-batch delivery plan from the cu
 - CI run #630 passed for implementation/test head `fb6209665571b592818dc39694cbabc4aa81231c`: **510 passed, 1 existing warning**. Documentation follow-up CI is running.
 - If a multi-event archive partially succeeds and then fails, retry may duplicate events already inserted. This path is explicitly at-least-once; it does not claim exactly-once semantics. Cursor does not advance on failed archive.
 - This is not yet an always-on scheduler. No TickFeed credentials or API calls, real supplier ingestion, model-training authorization, Exness MT5 live execution or deployment have been added.
+
+
+## 2026-12-11 stage ledger refresh
+
+The authoritative batch-by-batch acceptance state is in `docs/ROADMAP.md` under **Live stage ledger — refreshed 2026-12-11**. Stage 1 remains open; no Stage 2 or Stage 3 acceptance is claimed.
+
+Added `app/data/tickfeed_runtime.py` and `tests/test_tickfeed_runtime.py`: an explicitly started/stoppable supervisor for the existing TickFeed REST collection/archive pipeline, with health counters, pending-batch retry through the existing checkpoint contract, and capped exponential backoff. It is not push streaming, does not guarantee millisecond tick arrival, and construction does not issue requests. The collector's provider request budget remains authoritative.
+
+Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is pending/unobserved. No API key, real supplier request, real TickFeed data, production deployment, Exness order route or live trading is enabled. TickFeed's user-confirmed indefinite raw retention is not evidence of model-training or other usage rights.
