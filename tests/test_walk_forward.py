@@ -7,6 +7,8 @@ from app.evaluation.walk_forward import (
     build_walk_forward_plan,
     evaluate_untouched_holdout,
     evaluate_walk_forward,
+    evaluate_engine_walk_forward,
+    evaluate_engine_untouched_holdout,
 )
 from app.models import Tick
 
@@ -94,3 +96,39 @@ def test_requires_holdout_and_matching_data_length():
 def test_rejects_invalid_or_impossible_partition_settings(kwargs):
     with pytest.raises(ValueError):
         build_walk_forward_plan(**kwargs)
+
+
+
+def test_integrated_engine_drives_cost_aware_walk_forward_folds():
+    data = quotes(80)
+    plan = build_walk_forward_plan(
+        80, initial_train_size=60, test_size=5, step_size=5,
+        holdout_size=5,
+    )
+    results = evaluate_engine_walk_forward(data, plan)
+    assert len(results) == len(plan.folds) == 3
+    assert all(len(item.result.equity_curve) == 5 for item in results)
+    assert all(item.result.latency_ticks == 1 for item in results)
+    assert all(item.result.fill_count >= 1 for item in results)
+
+
+def test_integrated_engine_evaluates_holdout_only_after_prior_quote_warmup():
+    data = quotes(80)
+    plan = build_walk_forward_plan(
+        80, initial_train_size=60, test_size=5, step_size=5,
+        holdout_size=5,
+    )
+    result = evaluate_engine_untouched_holdout(data, plan)
+    assert len(result.equity_curve) == 5
+    assert result.latency_ticks == 1
+    assert result.fill_count >= 1
+
+
+def test_integrated_engine_walk_forward_rejects_invalid_position_size():
+    data = quotes(80)
+    plan = build_walk_forward_plan(
+        80, initial_train_size=60, test_size=5, step_size=5,
+        holdout_size=5,
+    )
+    with pytest.raises(ValueError, match="positive"):
+        evaluate_engine_walk_forward(data, plan, target_units=0)
