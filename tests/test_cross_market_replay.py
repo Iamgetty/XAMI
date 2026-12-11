@@ -285,3 +285,15 @@ def test_clock_diagnostics_include_archive_order_receive_regressions(tmp_path):
     assert clock.source_timestamp_regressions_in_archive_order == 0
     assert clock.receive_timestamp_regressions_in_archive_order == 1
     assert clock.clock_reference_status == 'NOT_CALIBRATED'
+
+def test_replay_scan_limit_includes_future_and_late_archived_rows(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "bounded-all-scans.sqlite")
+    add(store, obs(0, 0.1), b"eligible")
+    add(store, obs(3, 1.1), b"future")
+    with pytest.raises(ReplayIntegrityError, match="capacity exceeded"):
+        CrossMarketArchiveReplayer(store).replay(
+            [ReplayStream("vendor-a", "gold")],
+            event_time=T0 + timedelta(seconds=2),
+            availability_time=T0 + timedelta(seconds=2),
+            max_observations_per_stream=1,
+        )
