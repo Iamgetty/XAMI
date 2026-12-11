@@ -226,6 +226,11 @@ class MT5ReadOnlyQuoteSource:
             quote = self._normalize_tick(row, received_at)
             if previous_timestamp is not None and quote.source_timestamp < previous_timestamp:
                 raise RuntimeError("MT5 historical ticks are not in chronological order")
-            normalized.append(quote)
             previous_timestamp = quote.source_timestamp
+            # The MT5 Python bridge may interpret datetime range boundaries at
+            # second precision and include boundary-second spill rows. Preserve
+            # chronological validation, but emit only observations in the exact
+            # requested UTC interval.
+            if start_utc <= quote.source_timestamp <= end_utc:
+                normalized.append(quote)
         return tuple(normalized)
