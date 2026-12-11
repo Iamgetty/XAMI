@@ -46,6 +46,11 @@ def test_agreement_uses_aligned_independent_xauusd_cfd_and_spot_streams(tmp_path
     features = build(store, [ReplayStream("broker-a", "cfd"), ReplayStream("spot-b", "spot")])
     assert features.feature_version == "cross-market-gold-v1"
     assert features.diagnostic_only is True
+    assert len(features.source_clock_diagnostics) == 2
+    assert all(source.clock_reference_status == "NOT_CALIBRATED" for source in features.sources)
+    assert features.excluded_future_event_ids == ()
+    assert features.excluded_late_event_ids == ()
+    assert len(features.scanned_high_watermarks) == 2
     assert features.xauusd_agreement.status == "READY"
     assert features.xauusd_agreement.direction == "UP"
     assert features.xauusd_agreement.independent_provider_count == 2
