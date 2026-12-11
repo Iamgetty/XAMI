@@ -25,7 +25,10 @@ class ScriptedMT5:
         return True
 
     def copy_ticks_range(self, symbol, start, end, flags):
-        return self.responses.pop(0)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
 
 def make_bridge(responses, *, overlap=timedelta(seconds=5)):
@@ -141,3 +144,34 @@ def test_bridge_flags_extended_poll_gap_as_continuity_break():
     assert "Warming up" in resumed.decisions[0].reason
     assert all(decision.paper_only for decision in resumed.decisions)
     assert bridge.engine._last_timestamp == resumed.decisions[0].observed_at
+
+
+
+def test_repeated_terminal_failures_do_not_advance_cursor_and_recovery_resets_engine():
+    bridge, collector = make_bridge([
+        [quote(1796904009100)],
+        RuntimeError("terminal disconnected"),
+        RuntimeError("terminal still unavailable"),
+        [quote(1796904019100)],
+    ])
+    first = bridge.poll_once(end=START + timedelta(seconds=10))
+    assert len(first.decisions) == 1
+    original_cursor = collector.last_poll_end
+
+    with pytest.raises(RuntimeError, match="terminal disconnected"):
+        bridge.poll_once(end=START + timedelta(seconds=15))
+    with pytest.raises(RuntimeError, match="still unavailable"):
+        bridge.poll_once(end=START + timedelta(seconds=19))
+
+    assert collector.last_poll_end == original_cursor
+    assert collector.totals.successful_polls == 1
+    assert collector.totals.failed_polls == 2
+    assert bridge.last_processed_timestamp == first.decisions[-1].observed_at
+
+    recovered = bridge.poll_once(end=START + timedelta(seconds=20))
+    assert recovered.continuity_break is True
+    assert recovered.poll_gap_seconds == 10.0
+    assert recovered.decisions[0].action == "NO_TRADE"
+    assert "Warming up" in recovered.decisions[0].reason
+    assert collector.totals.successful_polls == 2
+    assert collector.totals.failed_polls == 2
