@@ -147,14 +147,17 @@ def evaluate_engine_walk_forward(
             engine.update(tick)
         local_ticks = ticks[window.test_start:window.test_end]
         intents = {}
+        previous_target = 0.0
         for index, tick in enumerate(local_ticks):
             decision = engine.update(tick)
-            if decision.action == "BUY":
-                intents[index] = float(target_units)
-            elif decision.action == "SELL":
-                intents[index] = -float(target_units)
-            else:
-                intents[index] = 0.0
+            target = (
+                float(target_units) if decision.action == "BUY"
+                else -float(target_units) if decision.action == "SELL"
+                else 0.0
+            )
+            if target != previous_target:
+                intents[index] = target
+                previous_target = target
         results.append(FoldEvaluation(
             window=window,
             result=evaluator.run(local_ticks, intents),
@@ -185,12 +188,15 @@ def evaluate_engine_untouched_holdout(
         engine.update(tick)
     local_ticks = ticks[start:end]
     intents = {}
+    previous_target = 0.0
     for index, tick in enumerate(local_ticks):
         decision = engine.update(tick)
-        if decision.action == "BUY":
-            intents[index] = float(target_units)
-        elif decision.action == "SELL":
-            intents[index] = -float(target_units)
-        else:
-            intents[index] = 0.0
+        target = (
+            float(target_units) if decision.action == "BUY"
+            else -float(target_units) if decision.action == "SELL"
+            else 0.0
+        )
+        if target != previous_target:
+            intents[index] = target
+            previous_target = target
     return CostAwareEvaluator(evaluation_config).run(local_ticks, intents)
