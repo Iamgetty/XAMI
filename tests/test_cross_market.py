@@ -146,3 +146,48 @@ def test_futures_contracts_are_never_merged_across_roll_months():
     assert context.stream_count == 2
     states = context.snapshot(as_of=T0 + timedelta(seconds=2))
     assert {state.contract_month for state in states} == {"2026-12", "2027-02"}
+
+
+
+def test_snapshot_separates_market_event_time_from_decision_availability_time():
+    context = CrossMarketGoldContext()
+    context.ingest(obs(0, price=2000))
+    context.ingest(obs(1, price=2002))
+    # This observation is available by wall-clock time but its market event is
+    # later than the XAUUSD decision's event-time cutoff.
+    future_market_event = GoldMarketObservation(
+        provider="vendor-a", feed_id="gold-cfd", instrument="XAUUSD",
+        market_type="broker_cfd", source_timestamp=T0 + timedelta(seconds=2),
+        received_at=T0 + timedelta(seconds=1, milliseconds=500),
+        bid=2005, ask=2005.1, currency="USD", quote_unit="USD/oz",
+        rights_status="research_approved", rights_evidence_ref="approved-test-rights",
+    )
+    # This event occurred before the decision but arrived after it; it must not
+    # be used by the historical decision replay.
+    late_arrival = GoldMarketObservation(
+        provider="vendor-a", feed_id="gold-cfd", instrument="XAUUSD",
+        market_type="broker_cfd", source_timestamp=T0 + timedelta(milliseconds=1400),
+        received_at=T0 + timedelta(seconds=2, milliseconds=100),
+        bid=2006, ask=2006.1, currency="USD", quote_unit="USD/oz",
+        rights_status="research_approved", rights_evidence_ref="approved-test-rights",
+    )
+    context.ingest(future_market_event)
+    context.ingest(late_arrival)
+    state, = context.snapshot(
+        as_of=T0 + timedelta(seconds=1, milliseconds=500),
+        received_as_of=T0 + timedelta(seconds=2),
+        max_source_age=timedelta(seconds=5),
+        max_receive_age=timedelta(seconds=5),
+    )
+    assert state.status == "READY"
+    assert state.observed_at == T0 + timedelta(seconds=1)
+    assert state.change_bps == pytest.approx(10.0, abs=0.01)
+    assert state.source_age == timedelta(milliseconds=500)
+    assert state.receive_age == timedelta(milliseconds=950)
+
+
+def test_snapshot_defaults_receive_cutoff_to_as_of_for_backward_compatibility():
+    context = CrossMarketGoldContext()
+    context.ingest(obs(0))
+    state, = context.snapshot(as_of=T0 + timedelta(seconds=1))
+    assert state.observed_at == T0
