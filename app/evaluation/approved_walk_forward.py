@@ -91,6 +91,8 @@ def evaluate_approved_csv(
             raise ValueError("CSV quote timestamp falls outside manifest coverage")
         ticks.append(tick)
 
+    effective_decision_config = decision_config or DecisionConfig()
+    effective_evaluation_config = evaluation_config or EvaluationConfig(max_spread=2.0)
     plan = build_walk_forward_plan(
         len(ticks),
         initial_train_size=initial_train_size,
@@ -103,15 +105,15 @@ def evaluate_approved_csv(
     folds = evaluate_engine_walk_forward(
         ticks,
         plan,
-        decision_config=decision_config,
-        evaluation_config=evaluation_config,
+        decision_config=effective_decision_config,
+        evaluation_config=effective_evaluation_config,
         target_units=target_units,
     )
     holdout = evaluate_engine_untouched_holdout(
         ticks,
         plan,
-        decision_config=decision_config,
-        evaluation_config=evaluation_config,
+        decision_config=effective_decision_config,
+        evaluation_config=effective_evaluation_config,
         target_units=target_units,
     )
     return {
@@ -140,8 +142,8 @@ def evaluate_approved_csv(
             "holdout_end": plan.holdout_end,
             "fold_count": len(folds),
         },
-        "decision_config": asdict(decision_config or DecisionConfig()),
-        "evaluation_config": asdict(evaluation_config or EvaluationConfig()),
+        "decision_config": asdict(effective_decision_config),
+        "evaluation_config": asdict(effective_evaluation_config),
         "target_units": target_units,
         "folds": [
             {
