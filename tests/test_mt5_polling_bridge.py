@@ -137,4 +137,7 @@ def test_bridge_flags_extended_poll_gap_as_continuity_break():
     assert resumed.poll_gap_seconds == 10.0
     assert resumed.continuity_break is True
     assert len(resumed.decisions) == 1
+    assert resumed.decisions[0].action == "NO_TRADE"
+    assert "Warming up" in resumed.decisions[0].reason
     assert all(decision.paper_only for decision in resumed.decisions)
+    assert bridge.engine._last_timestamp == resumed.decisions[0].observed_at
