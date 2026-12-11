@@ -69,3 +69,18 @@ References:
 - https://www.lseg.com/content/dam/lseg/learning-centre/documents/how-to-optimise-financial-data-for-ai-presentation-slides.pdf
 
 No secondary source is approved by this review. The requirement remains a written grant for XAMI's exact research/model-development, retention, derived-feature, backtesting and downstream-use scope.
+
+
+## TickFeed — strongest current secondary-source lead; not yet approved (2026-12-11)
+
+Official product materials advertise XAUUSD bid/ask quotes, quote age/freshness, millisecond source timestamps, and paginated historical tick data described as raw tick history covering approximately six rolling months. The provider describes its upstream as a professional OTC dealing feed but does not publish the upstream provider identity. It warns that observations can be delayed, incomplete, revised or inaccurate and says users should not rely on TickFeed as their only source for trading decisions. Its public integration materials list REST and an MCP server; they do not establish a dedicated push WebSocket stream or guarantee millisecond arrival cadence. Millisecond timestamp precision must not be confused with millisecond delivery frequency.
+
+The current Terms of Service (published 9 November 2026) grant a non-exclusive, non-transferable, revocable licence to use received data within one's own software, trading systems, research, analysis and AI applications, and to display data or derived charts/results incidentally within one's own application. They prohibit resale, sublicensing, redistribution or publication of the raw data as a feed/API/file/dataset without written permission. This is materially more compatible with XAMI's research and trading-system use than AllTick's published restriction.
+
+**Decision:** advance TickFeed to vendor clarification and controlled technical evaluation; do not mark it approved or build an adapter yet. The public terms do not explicitly settle the precise retention period and archival rights, model training/parameter fitting, derived-feature retention, cloud processing/subprocessors, multi-user access inside a hosted XAMI service, or future commercial deployment of model outputs. Obtain written confirmation that these activities are permitted for the specific XAMI use case, including use of the feed alongside Exness, and clarify whether upstream rights permit the promised use. Also obtain an authorized sample and verify exact quote schema, source timestamp semantics, transport/poll limits, rate limits, pagination, corrections, gaps, duplicate behavior, historical retention and observed delivery cadence. Do not treat TickFeed as an independent venue-wide consolidated gold tape; OTC spot quotes are provider-specific.
+
+Official references:
+- Product and XAUUSD capabilities: https://tickfeed.pro/
+- Terms of Service, especially sections 5 and 8: https://tickfeed.pro/terms
+
+No TickFeed account, API key, paid credit, dataset download or integration has been created. No secondary source is approved yet.
