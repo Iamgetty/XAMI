@@ -190,3 +190,19 @@ C:\\Python313\\python.exe -m app.data.exness_clock_diagnostic --samples 20 --int
 The diagnostic is restricted to exact broker symbol `XAUUSDm`, samples the latest terminal tick a bounded 2–120 times (default 20), and brackets each `symbol_info_tick` call with local UTC wall-clock and monotonic timestamps. It reports per-call duration, source-minus-local-midpoint offset, a conservative bracket-width uncertainty indicator, offset range/median/first-to-last change, distinct/repeated source timestamps and request-duration summaries. The interval is bounded to 10–5000 ms (default 250 ms). It writes no files, reads no account identifiers, and invokes no order/trading methods; MT5 is shut down in a `finally` block.
 
 Interpretation is deliberately conservative: offset is not one-way network/feed latency; the half-call-duration plus one-millisecond indicator is not a calibrated server-clock uncertainty; repeated latest-tick timestamps do not prove a feed stall; and polling can miss intermediate ticks. This diagnostic does not establish capture completeness, event cadence, or rights to retain/use data. Do not enable latency-based feed-health rules or persistent research ingestion from this output alone. User-confirmed Windows clock synchronization is accepted; do not repeatedly request resynchronization.
+
+
+## User-run source-clock diagnostic — 2026-12-11
+
+The user successfully ran the bounded diagnostic against the authenticated Exness MT5 terminal for 20 samples at a configured 250 ms polling interval. The exact broker symbol was `XAUUSDm`; the diagnostic remained stdout-only and invoked no account or trading methods.
+
+Observed summary:
+- 20 latest-tick reads over approximately 4.76 seconds.
+- 10 distinct source millisecond timestamps and 10 repeated observations (the same latest tick was returned on consecutive polls).
+- Source-minus-local-midpoint offset across **all** polls: minimum -1,020.139 ms, median -415.161 ms, maximum -171.835 ms, range 848.304 ms.
+- First-to-last offset change: +4.964 ms.
+- MT5 Python call duration: 0.039–0.189 ms (mean 0.086 ms).
+
+**Interpretation correction:** the 848 ms all-sample offset range is largely explained by repeatedly observing the same latest tick while local time advances by about 250 ms between polls. It must not be interpreted as 848 ms of source-clock drift. The first and last observations are different source ticks and their offset changed by only about 5 ms over this short sample, which is consistent with a comparatively stable source/local relationship during this one run. It is not enough to calibrate the broker clock or establish a durable offset. The per-call durations measure the local Python/terminal bridge call, not network delivery or market-data latency. Repeated timestamps show that the latest-tick API returned an unchanged tick during some polls; they do not prove a feed stall or reveal all intermediate events.
+
+This diagnostic therefore narrows the earlier ambiguity but does not validate one-way latency, complete event capture, a stable event cadence, or sub-millisecond delivery. Keep latency-based feed-health decisions disabled. The next engineering improvement should report first-seen observations separately from repeated latest-tick samples (so tick age is not conflated with clock-offset variation), then compare a longer bounded run with historical overlap polling. Do not ask the user to resynchronize Windows; the user has confirmed its clock is accurate and synchronized. Data-use/retention rights and independent verification of the full account-specific contract specification remain separate gates.
