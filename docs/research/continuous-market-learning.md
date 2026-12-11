@@ -109,3 +109,10 @@ This is not yet live multi-provider ingestion, durable storage, cross-market dec
 The new table shares a SQLite database file safely with the legacy `RawEventStore` while leaving its XAUUSD-only schema and API unchanged. Each record can be recovered after process restart in immutable archive append order using an event-ID cursor. Explicit provider event IDs are idempotent only when the complete stored event identity and payload agree; conflicting reuse fails. Events without provider IDs remain distinct even when their bytes match.
 
 The archive intentionally retains late/out-of-order arrivals in append order rather than silently sorting them. A later event-time synchronizer must detect chronology violations and decide eligibility for causal features. The archive does not itself establish licence validity: callers must supply an approved observation only after independent rights review. It does not connect a vendor, feed the decision engine, or enable online learning or execution.
+
+
+## Event-time versus availability-time alignment
+
+The in-memory context snapshot now accepts independent `as_of` (market/source event-time cutoff) and optional `received_as_of` (decision availability-time cutoff). When replaying an XAUUSD decision, use the anchor quote's source timestamp for `as_of` and its receive timestamp for `received_as_of`. This excludes both observations from the future market timeline and observations that had not yet arrived when the decision was made. Source age is measured against the event-time cutoff; receive age is measured against the availability-time cutoff. Omitting `received_as_of` preserves the previous single-cutoff behavior.
+
+This is a causal alignment primitive, not yet an archive-to-context replay service. It does not correct source clock offsets, infer missing events, normalize futures/ETF returns into spot prices, or guarantee that independent feeds have synchronized clocks. Clock-quality and source-specific session/freshness policies remain required before cross-market features can influence XAUUSD decisions.
