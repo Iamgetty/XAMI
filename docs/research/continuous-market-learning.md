@@ -100,3 +100,12 @@ Online learning is a target capability, not a claim that the current repository 
 `app/intelligence/cross_market.py` now provides a bounded in-memory context primitive for approved broker-CFD, spot/OTC, gold-futures and gold-ETF observations. Each stream is keyed by provider, feed, exact instrument, market type and (for futures) contract month. Observations require source/receive timestamps, currency, quote units and approved rights evidence. The snapshot reports each stream's own return, spread and source/receive age; stale streams expose no current return. It never compares absolute prices between different instruments or silently joins futures rolls.
 
 This is not yet live multi-provider ingestion, durable storage, cross-market decision integration or continuous model-weight learning. It deliberately contains no network adapters and no live execution. The next steps are a rights-aware generalized raw-event archive, event-time alignment and causal cross-market feature integration, followed by candidate-model evaluation.
+
+
+## Implemented: durable cross-market raw-event archive
+
+`app/data/cross_market_event_store.py` adds an append-only SQLite archive for approved broker-CFD, spot/OTC, gold-futures and gold-ETF observations. It stores provider/feed/instrument/market identity, exact futures contract month, source and receive timestamps, bid/ask, currency, quote unit, rights status/evidence, content type and the original payload bytes with SHA-256 verification.
+
+The new table shares a SQLite database file safely with the legacy `RawEventStore` while leaving its XAUUSD-only schema and API unchanged. Each record can be recovered after process restart in immutable archive append order using an event-ID cursor. Explicit provider event IDs are idempotent only when the complete stored event identity and payload agree; conflicting reuse fails. Events without provider IDs remain distinct even when their bytes match.
+
+The archive intentionally retains late/out-of-order arrivals in append order rather than silently sorting them. A later event-time synchronizer must detect chronology violations and decide eligibility for causal features. The archive does not itself establish licence validity: callers must supply an approved observation only after independent rights review. It does not connect a vendor, feed the decision engine, or enable online learning or execution.
