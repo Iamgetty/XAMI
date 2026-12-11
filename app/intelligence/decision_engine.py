@@ -29,6 +29,8 @@ class DecisionConfig:
     max_spread_bps: float = 20.0
     max_opposing_last_move_bps: float = 1.5
     max_opposing_acceleration_bps: float = 2.0
+    max_range_expansion: float = 4.0
+    min_shock_move_bps: float = 3.0
     behaviour_window: int = 20
     behaviour_min_observations: int = 8
     breakout_acceptance_ticks: int = 3
@@ -47,7 +49,8 @@ class DecisionConfig:
             raise ValueError("breakout_buffer_bps must be finite and non-negative")
         for name in ("short_min_momentum_bps", "long_min_momentum_bps",
                      "max_spread_bps", "max_opposing_last_move_bps",
-                     "max_opposing_acceleration_bps"):
+                     "max_opposing_acceleration_bps", "max_range_expansion",
+                     "min_shock_move_bps"):
             value = getattr(self, name)
             if not isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
@@ -243,6 +246,19 @@ class IntegratedDecisionEngine:
                 "Long-horizon trend confirmation is insufficient.", 0.0,
                 short_momentum, long_momentum, short_persistence, long_persistence,
                 spread_bps, "UNCONFIRMED_TREND", True)
+
+        # Avoid entering on an unusually large single-observation move.
+        # Expansion is measured against prior absolute quote returns in the
+        # causal behaviour window; the absolute floor avoids tiny-denominator
+        # spikes when the preceding market was nearly motionless.
+        recent = list(self._ticks)
+        last_move_bps = ((recent[-1].mid - recent[-2].mid) / recent[-2].mid) * 10_000
+        if (abs(last_move_bps) >= self.config.min_shock_move_bps
+                and behaviour.range_expansion >= self.config.max_range_expansion):
+            return self._decision(tick, "NO_TRADE",
+                "Latest quote move is unusually large relative to recent movement; waiting for conditions to normalize.",
+                0.0, short_momentum, long_momentum, short_persistence, long_persistence,
+                spread_bps, "VOLATILITY_SHOCK", True, behaviour)
 
         if behaviour.momentum_bps * behaviour.acceleration_bps < 0 and abs(behaviour.acceleration_bps) >= self.config.max_opposing_acceleration_bps:
             return self._decision(tick, "NO_TRADE",
