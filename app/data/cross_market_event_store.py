@@ -176,7 +176,6 @@ class CrossMarketEventStore:
                         and existing["quote_unit"] == observation.quote_unit
                         and existing["rights_status"] == observation.rights_status
                         and existing["rights_evidence_ref"] == observation.rights_evidence_ref
-                        and existing["retention_expires_at"] == retention_expiry
                         and existing["content_type"] == content_type
                     )
                     if not same:
