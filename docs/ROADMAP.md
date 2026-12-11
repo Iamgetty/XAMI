@@ -350,7 +350,7 @@ This section supersedes earlier progress summaries above where they conflict. Co
 - Added `app/data/tickfeed_runtime.py` and `tests/test_tickfeed_runtime.py`.
 - The runtime is an explicitly started/stoppable background REST polling supervisor around `TickFeedArchivePipeline`. It records bounded health counters, preserves the pipeline's pending-batch retry behavior, and applies capped exponential backoff after failures.
 - Construction does not make requests. The collector's rolling-minute request budget remains the hard provider limit, including paginated requests. This is REST polling, not a WebSocket/push feed and does not promise a new tick every millisecond.
-- The new runtime/test commit is `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI has not yet been observed; treat tests as added, not passed, until CI confirms.
+- The new runtime/test commit is `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Final branch head including the roadmap/reference update `e2d10ae2941fd378d852fc06ea9139355e76a24a` passed GitHub Actions run #636: **519 passed, 1 existing Starlette/httpx deprecation warning**. This validates synthetic tests only.
 - No TickFeed API key has been configured, no real request or supplier ingestion has occurred, no model-training grant has been asserted, and no deployment or live trading has occurred.
 
 ### Stage 2 — Autonomous trading
