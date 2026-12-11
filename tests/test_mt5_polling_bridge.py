@@ -121,3 +121,20 @@ def test_bridge_checkpoint_rejects_engine_and_bridge_cursor_mismatch(tmp_path):
     fresh, _ = make_bridge([[]])
     with pytest.raises(ValueError, match="does not match decision-engine"):
         fresh.load_checkpoint(store)
+
+
+
+def test_bridge_flags_extended_poll_gap_as_continuity_break():
+    bridge, _ = make_bridge([
+        [quote(1796904009100)],
+        [quote(1796904019100)],
+    ])
+    first = bridge.poll_once(end=START + timedelta(seconds=10))
+    assert first.poll_gap_seconds is None
+    assert first.continuity_break is False
+
+    resumed = bridge.poll_once(end=START + timedelta(seconds=20))
+    assert resumed.poll_gap_seconds == 10.0
+    assert resumed.continuity_break is True
+    assert len(resumed.decisions) == 1
+    assert all(decision.paper_only for decision in resumed.decisions)
