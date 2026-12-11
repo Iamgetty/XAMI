@@ -11,7 +11,12 @@ from datetime import datetime
 from math import isfinite
 from typing import Literal
 
-from app.intelligence.cross_market_replay import CrossMarketReplayResult
+from app.intelligence.cross_market_replay import (
+    ContinuityGap,
+    CrossMarketReplayResult,
+    ReplayStream,
+    SourceClockDiagnostics,
+)
 
 
 AgreementStatus = Literal["READY", "INSUFFICIENT_INDEPENDENT_SOURCES", "WINDOWS_NOT_ALIGNED"]
@@ -39,6 +44,9 @@ class CrossMarketSourceFeature:
     observed_at: datetime | None
     received_at: datetime | None
     source_event_ids: tuple[int, ...]
+    clock_reference_status: str
+    source_timestamp_regressions_in_archive_order: int
+    receive_timestamp_regressions_in_archive_order: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +67,11 @@ class CrossMarketFeatureSnapshot:
     availability_time: datetime
     sources: tuple[CrossMarketSourceFeature, ...]
     xauusd_agreement: XAUUSDCrossMarketAgreement
+    source_clock_diagnostics: tuple[SourceClockDiagnostics, ...]
+    continuity_gaps: tuple[ContinuityGap, ...]
+    excluded_future_event_ids: tuple[int, ...]
+    excluded_late_event_ids: tuple[int, ...]
+    scanned_high_watermarks: tuple[tuple[ReplayStream, int], ...]
     diagnostic_only: Literal[True] = True
 
 
@@ -87,6 +100,7 @@ class CrossMarketFeatureBuilder:
                 raise ValueError("replay contains duplicate state lineage identity")
             lineage_by_key[key] = item
 
+        clock_by_key = {(item.provider, item.feed_id): item for item in replay.source_clock_diagnostics}
         sources = []
         for state in replay.states:
             key = (state.provider, state.feed_id, state.instrument, state.market_type, state.contract_month)
@@ -99,6 +113,7 @@ class CrossMarketFeatureBuilder:
                 aligned_change = float((lineage.last_mid / lineage.first_mid - 1) * 10_000)
                 start_lag = (lineage.first_event_at - (replay.event_time - replay.lookback)).total_seconds()
                 end_age = (replay.event_time - lineage.last_event_at).total_seconds()
+            clock = clock_by_key.get((state.provider, state.feed_id))
             sources.append(CrossMarketSourceFeature(
                 provider=state.provider, feed_id=state.feed_id, instrument=state.instrument,
                 market_type=state.market_type, contract_month=state.contract_month,
@@ -110,6 +125,9 @@ class CrossMarketFeatureBuilder:
                 window_start_lag_seconds=start_lag, window_end_age_seconds=end_age,
                 observation_count=state.observation_count, observed_at=state.observed_at,
                 received_at=state.received_at, source_event_ids=lineage.event_ids,
+                clock_reference_status=clock.clock_reference_status if clock else 'NOT_CALIBRATED',
+                source_timestamp_regressions_in_archive_order=clock.source_timestamp_regressions_in_archive_order if clock else 0,
+                receive_timestamp_regressions_in_archive_order=clock.receive_timestamp_regressions_in_archive_order if clock else 0,
             ))
         if lineage_by_key:
             raise ValueError("replay contains lineage without a corresponding market state")
@@ -173,5 +191,9 @@ class CrossMarketFeatureBuilder:
         return CrossMarketFeatureSnapshot(
             feature_version=self.VERSION, event_time=replay.event_time,
             availability_time=replay.availability_time, sources=tuple(sources),
-            xauusd_agreement=agreement,
+            xauusd_agreement=agreement, source_clock_diagnostics=replay.source_clock_diagnostics,
+            continuity_gaps=replay.continuity_gaps,
+            excluded_future_event_ids=replay.excluded_future_event_ids,
+            excluded_late_event_ids=replay.excluded_late_event_ids,
+            scanned_high_watermarks=replay.scanned_high_watermarks,
         )
