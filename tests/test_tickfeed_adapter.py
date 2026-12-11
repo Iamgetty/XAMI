@@ -27,6 +27,7 @@ def adapter(payload):
     source = TickFeedRESTAdapter(
         api_key="test-secret",
         rights_evidence_ref="supplier-approval-record",
+        rights_status="research_approved",
         opener=opener,
         clock=lambda: RECEIVED,
     )
