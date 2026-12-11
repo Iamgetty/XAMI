@@ -36,3 +36,15 @@ Official reference: https://tickfeed.pro/developer-guide
 ## Validation
 
 Synthetic unit tests are in `tests/test_tickfeed_collector.py`. They cover provider pagination, multiple same-millisecond ticks, repeated overlap polls, cursor progression across quiet periods and rate-budget fail-closed behavior. These tests do not prove live supplier latency, continuity, data completeness or trading performance.
+
+
+## Restart recovery and archive acknowledgement
+
+`app/data/tickfeed_checkpoint.py` adds an atomic SQLite checkpoint keyed by exact provider, feed and instrument. It persists:
+- source-time cursor and initial lower bound;
+- overlap signature multiplicities (millisecond timestamp, bid, ask);
+- rolling-minute request reservation timestamps.
+
+The collector accepts `checkpoint_store=TickFeedCheckpointStore(path)`. When enabled, a poll result remains pending until the caller has successfully archived all of its returned events and calls `collector.acknowledge_archived(result)`. A second poll is blocked while a result is pending. Each outbound request reservation is persisted before the HTTP request, so process restarts do not reset the rolling-minute budget.
+
+This is deliberately at-least-once, not exactly-once. If the process crashes after archive writes but before checkpoint acknowledgement, the prior cursor is recovered and overlap may be archived again. If archival fails, do not acknowledge; retry the same `collector.pending_result` before polling again. TickFeed supplies no unique event ID, so perfect duplicate identity cannot be established for identical same-millisecond ticks. The caller must not acknowledge until every event has passed the approved-source ingestion/archive path.
