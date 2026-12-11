@@ -90,6 +90,7 @@ def run_collection_diagnostic(
         query_durations_ms: list[float] = []
         fetched_count = emitted_count = overlap_suppressed = late_arrivals = 0
         empty_polls = 0
+        out_of_window_rows = 0
         poll_records: list[dict[str, Any]] = []
         max_gap_ms = 0
 
@@ -122,7 +123,7 @@ def run_collection_diagnostic(
                 if key[0] >= query_start_msc
             }
             batch_counts: Counter[tuple[int, Decimal, Decimal]] = Counter()
-            new_this_poll = late_this_poll = 0
+            new_this_poll = late_this_poll = out_of_window_this_poll = 0
             previous_row_msc = None
             for row in rows:
                 row_msc = _field(row, "time_msc")
@@ -133,6 +134,7 @@ def run_collection_diagnostic(
                     raise RuntimeError("MT5 history rows are not in chronological order")
                 previous_row_msc = row_msc
                 if row_msc < query_start_msc or row_msc > latest_msc:
+                    out_of_window_this_poll += 1
                     continue
                 bid, ask = _valid_quote(row)
                 key = (row_msc, bid, ask)
@@ -154,7 +156,8 @@ def run_collection_diagnostic(
                 empty_polls += 1
             fetched_count += len(rows)
             emitted_count += new_this_poll
-            overlap_suppressed += len(rows) - new_this_poll
+            overlap_suppressed += len(rows) - new_this_poll - out_of_window_this_poll
+            out_of_window_rows += out_of_window_this_poll
             late_arrivals += late_this_poll
             ordered_times = sorted(observed_timestamps)
             if len(ordered_times) > 1:
@@ -170,7 +173,8 @@ def run_collection_diagnostic(
                 "query_duration_ms": round(query_durations_ms[-1], 3),
                 "fetched_rows": len(rows),
                 "newly_observed_rows": new_this_poll,
-                "overlap_suppressed_rows": len(rows) - new_this_poll,
+                "overlap_suppressed_rows": len(rows) - new_this_poll - out_of_window_this_poll,
+                "out_of_window_rows": out_of_window_this_poll,
                 "late_arrivals_within_overlap": late_this_poll,
             })
             previous_latest_msc = latest_msc
@@ -191,6 +195,7 @@ def run_collection_diagnostic(
                 "fetched_rows": fetched_count,
                 "newly_observed_rows": emitted_count,
                 "overlap_suppressed_rows": overlap_suppressed,
+                "out_of_window_rows": out_of_window_rows,
                 "late_arrivals_within_overlap": late_arrivals,
                 "empty_polls": empty_polls,
                 "distinct_source_timestamps": len(distinct_timestamps),
