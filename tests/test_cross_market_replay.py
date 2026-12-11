@@ -191,3 +191,62 @@ def test_reopened_archive_replays_identically_from_durable_event_ids(tmp_path):
     )
     assert first.eligible_event_ids == (first_id, second_id)
     assert after_restart == first
+
+
+def test_session_calendar_flags_gaps_only_within_the_same_session(tmp_path):
+    store = CrossMarketEventStore(tmp_path / 'sessions.sqlite')
+    add(store, obs(0, 0.1), b'open')
+    add(store, obs(10, 10.1), b'resumed')
+    result = CrossMarketArchiveReplayer(store).replay(
+        [ReplayStream('vendor-a', 'gold')],
+        event_time=T0 + timedelta(seconds=11),
+        availability_time=T0 + timedelta(seconds=11),
+        max_source_age=timedelta(seconds=20),
+        max_receive_age=timedelta(seconds=20),
+        session_key=lambda observation: 'session-a',
+        max_inter_event_gap=timedelta(seconds=5),
+    )
+    gap, = result.continuity_gaps
+    assert gap.session_id == 'session-a'
+    assert gap.gap == timedelta(seconds=10)
+    assert gap.previous_event_id == 1
+    assert gap.next_event_id == 2
+
+
+def test_session_boundary_does_not_create_false_continuity_gap(tmp_path):
+    store = CrossMarketEventStore(tmp_path / 'session-boundary.sqlite')
+    add(store, obs(0, 0.1), b'before-close')
+    add(store, obs(10, 10.1), b'after-open')
+    result = CrossMarketArchiveReplayer(store).replay(
+        [ReplayStream('vendor-a', 'gold')],
+        event_time=T0 + timedelta(seconds=11),
+        availability_time=T0 + timedelta(seconds=11),
+        max_source_age=timedelta(seconds=20),
+        max_receive_age=timedelta(seconds=20),
+        session_key=lambda observation: 'session-a' if observation.source_timestamp == T0 else 'session-b',
+        max_inter_event_gap=timedelta(seconds=5),
+    )
+    assert result.continuity_gaps == ()
+
+
+def test_session_calendar_and_gap_threshold_must_be_supplied_together(tmp_path):
+    store = CrossMarketEventStore(tmp_path / 'session-config.sqlite')
+    with pytest.raises(ValueError, match='must be provided together'):
+        CrossMarketArchiveReplayer(store).replay(
+            [ReplayStream('vendor-a', 'gold')],
+            event_time=T0, availability_time=T0,
+            session_key=lambda observation: 'session-a',
+        )
+
+
+def test_invalid_session_calendar_result_fails_closed(tmp_path):
+    store = CrossMarketEventStore(tmp_path / 'session-invalid.sqlite')
+    add(store, obs(0, 0.1), b'one')
+    with pytest.raises(ReplayIntegrityError, match='non-empty session ID'):
+        CrossMarketArchiveReplayer(store).replay(
+            [ReplayStream('vendor-a', 'gold')],
+            event_time=T0 + timedelta(seconds=1),
+            availability_time=T0 + timedelta(seconds=1),
+            session_key=lambda observation: '',
+            max_inter_event_gap=timedelta(seconds=5),
+        )
