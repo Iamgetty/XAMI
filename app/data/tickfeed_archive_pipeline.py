@@ -36,6 +36,8 @@ class TickFeedArchivePipeline:
             raise TypeError("ingestion must provide the approved archive method")
         if not callable(getattr(ingestion, "validate_archive", None)):
             raise TypeError("ingestion must provide non-writing archive validation")
+        if not callable(getattr(ingestion, "archive_many", None)):
+            raise TypeError("ingestion must provide atomic batch archival")
         self.collector = collector
         self.ingestion = ingestion
         self._clock = clock or (lambda: datetime.now(timezone.utc))
@@ -51,8 +53,6 @@ class TickFeedArchivePipeline:
         for event, ingested_at in zip(poll.events, ingestion_times):
             self.ingestion.validate_archive(event, ingested_at=ingested_at)
 
-        archived_ids: list[int] = []
-        for event, ingested_at in zip(poll.events, ingestion_times):
-            archived_ids.append(self.ingestion.archive(event, ingested_at=ingested_at))
+        archived_ids = self.ingestion.archive_many(zip(poll.events, ingestion_times))
         self.collector.acknowledge_archived(poll)
         return TickFeedArchiveResult(poll=poll, archived_event_ids=tuple(archived_ids))
