@@ -286,6 +286,32 @@ def test_clock_diagnostics_include_archive_order_receive_regressions(tmp_path):
     assert clock.receive_timestamp_regressions_in_archive_order == 1
     assert clock.clock_reference_status == 'NOT_CALIBRATED'
 
+def test_replay_window_does_not_scan_unrelated_old_archive_history(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "long-history.sqlite")
+    # These rows are outside the requested five-second replay window.
+    for second in range(20):
+        add(store, obs(second, second + 0.1), f"old-{second}".encode())
+    first = add(store, obs(27, 27.1), b"window-one")
+    second = add(store, obs(28, 28.1, price="2001"), b"window-two")
+    future = add(store, obs(31, 29.0, price="2002"), b"near-future")
+
+    result = CrossMarketArchiveReplayer(store).replay(
+        [ReplayStream("vendor-a", "gold")],
+        event_time=T0 + timedelta(seconds=30),
+        availability_time=T0 + timedelta(seconds=30),
+        lookback=timedelta(seconds=5),
+        max_source_age=timedelta(seconds=3),
+        max_receive_age=timedelta(seconds=5),
+        max_observations_per_stream=3,
+    )
+
+    assert result.eligible_event_ids == (first, second)
+    assert result.excluded_future_event_ids == (future,)
+    assert result.scanned_high_watermarks == ((ReplayStream("vendor-a", "gold"), future),)
+    clock, = result.source_clock_diagnostics
+    assert clock.observation_count == 3
+
+
 def test_replay_scan_limit_includes_future_and_late_archived_rows(tmp_path):
     store = CrossMarketEventStore(tmp_path / "bounded-all-scans.sqlite")
     add(store, obs(0, 0.1), b"eligible")
