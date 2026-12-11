@@ -152,7 +152,7 @@ def run_collection_diagnostic(
                 key: count for key, count in emitted_counts.items()
                 if key[0] >= query_start_msc
             })
-            if not rows:
+            if len(rows) == 0:
                 empty_polls += 1
             fetched_count += len(rows)
             emitted_count += new_this_poll
