@@ -81,7 +81,7 @@ def run_probe(mt5: Any, *, symbol: str = "XAUUSDm", history_seconds: int = 60,
         flags = getattr(mt5, "COPY_TICKS_ALL", None)
         if flags is None:
             raise RuntimeError("MT5 bridge does not expose COPY_TICKS_ALL")
-        rows = mt5.copy_ticks_range(symbol, start, end, flags)
+        rows = mt5.copy_ticks_range(symbol, start, history_end, flags)
         if rows is None:
             error = getattr(mt5, "last_error", lambda: "unknown MT5 error")()
             raise RuntimeError(f"MT5 history probe failed: {error}")
