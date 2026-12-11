@@ -129,10 +129,12 @@ def test_probe_rejects_invalid_history_window():
     assert mt5.calls == []
 
 
-def test_probe_rejects_history_outside_requested_window():
+def test_probe_filters_history_outside_requested_window():
     mt5 = FakeMT5(history=[{"time_msc": 1796976000000}])
-    with pytest.raises(RuntimeError, match="outside the requested UTC interval"):
-        run_probe(mt5, now=NOW)
+    result = run_probe(mt5, now=NOW)
+    assert result["history_probe"]["returned_tick_count"] == 0
+    assert result["history_probe"]["first_source_timestamp_utc"] is None
+    assert result["history_probe"]["last_source_timestamp_utc"] is None
     assert mt5.calls[-1] == ("shutdown",)
 
 
