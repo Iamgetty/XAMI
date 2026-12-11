@@ -43,7 +43,7 @@ class ApprovedSourceGrant:
     evidence_ref: str
     approved_at: datetime
     expires_at: datetime
-    retention_days: int
+    retention_days: int | None
 
     def __post_init__(self) -> None:
         for value, name in ((self.provider, "provider"), (self.feed_id, "feed_id"),
@@ -66,8 +66,11 @@ class ApprovedSourceGrant:
         expires_at = _utc(self.expires_at, "expires_at")
         if expires_at <= approved_at:
             raise ValueError("expires_at must be later than approved_at")
-        if isinstance(self.retention_days, bool) or not isinstance(self.retention_days, int) or self.retention_days < 1:
-            raise ValueError("retention_days must be a positive integer")
+        if self.retention_days is not None and (
+            isinstance(self.retention_days, bool) or not isinstance(self.retention_days, int)
+            or self.retention_days < 1
+        ):
+            raise ValueError("retention_days must be a positive integer or None for indefinite retention")
         object.__setattr__(self, "approved_at", approved_at)
         object.__setattr__(self, "expires_at", expires_at)
 
@@ -169,7 +172,10 @@ class ApprovedSourceIngestionService:
         )
 
     @staticmethod
-    def retention_deadline(grant: ApprovedSourceGrant, *, archived_at: datetime) -> datetime:
+    def retention_deadline(grant: ApprovedSourceGrant, *, archived_at: datetime) -> datetime | None:
+        """Return None for an explicitly approved indefinite-retention grant."""
+        if grant.retention_days is None:
+            return None
         return _utc(archived_at, "archived_at") + timedelta(days=grant.retention_days)
 
 
@@ -205,7 +211,9 @@ class SQLiteApprovedSourceRegistry(ApprovedSourceRegistry):
                 permitted_purposes=frozenset(json.loads(row[4])),
                 rights_status=row[5], evidence_ref=row[6],
                 approved_at=datetime.fromisoformat(row[7]),
-                expires_at=datetime.fromisoformat(row[8]), retention_days=row[9],
+                expires_at=datetime.fromisoformat(row[8]),
+                # -1 is the on-disk sentinel for None; keep the existing NOT NULL schema compatible.
+                retention_days=None if row[9] == -1 else row[9],
             )
             key = (grant.provider.casefold(), grant.feed_id.casefold(), grant.market_type)
             self._grants[key] = grant
@@ -224,6 +232,6 @@ class SQLiteApprovedSourceRegistry(ApprovedSourceRegistry):
                 json.dumps(sorted(grant.instruments)),
                 json.dumps(sorted(grant.permitted_purposes)),
                 grant.rights_status, grant.evidence_ref, grant.approved_at.isoformat(),
-                grant.expires_at.isoformat(), grant.retention_days,
+                grant.expires_at.isoformat(), -1 if grant.retention_days is None else grant.retention_days,
             ))
         self._grants[key] = grant
