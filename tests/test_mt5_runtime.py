@@ -1,0 +1,98 @@
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from app.data.mt5_runtime import MT5PollingRuntime, MT5RuntimeState
+
+UTC = timezone.utc
+T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+
+
+class FakeStore:
+    def __init__(self):
+        self.saves = 0
+
+    def save(self, **kwargs):
+        self.saves += 1
+
+
+class FakeBridge:
+    def __init__(self, *, fail=False, continuity_break=False):
+        self.fail = fail
+        self.continuity_break = continuity_break
+        self.saved = 0
+        self.last_processed_timestamp = T0
+
+    def poll_once(self, *, end):
+        if self.fail:
+            raise RuntimeError("terminal unavailable")
+        return SimpleNamespace(
+            decisions=(object(), object()),
+            continuity_break=self.continuity_break,
+        )
+
+    def save_checkpoint(self, store):
+        self.saved += 1
+
+
+def test_successful_poll_commits_checkpoint_and_updates_health():
+    times = iter([T0, T0 + timedelta(milliseconds=10)])
+    bridge, store = FakeBridge(), FakeStore()
+    runtime = MT5PollingRuntime(
+        bridge, store, clock=lambda: next(times), poll_interval_seconds=0.1,
+    )
+    result = runtime.run_once()
+    snapshot = runtime.snapshot()
+    assert len(result.decisions) == 2
+    assert bridge.saved == 1
+    assert snapshot.successful_polls == 1
+    assert snapshot.decisions_emitted == 2
+    assert snapshot.state == MT5RuntimeState.HEALTHY
+    assert snapshot.last_source_timestamp == T0
+    assert snapshot.last_error is None
+
+
+def test_failed_poll_does_not_commit_checkpoint_and_enters_backoff():
+    bridge, store = FakeBridge(fail=True), FakeStore()
+    runtime = MT5PollingRuntime(
+        bridge, store, clock=lambda: T0, base_backoff_seconds=2,
+        max_backoff_seconds=8,
+    )
+    with pytest.raises(RuntimeError, match="terminal unavailable"):
+        runtime.run_once()
+    snapshot = runtime.snapshot()
+    assert bridge.saved == 0
+    assert store.saves == 0
+    assert snapshot.failed_polls == 1
+    assert snapshot.state == MT5RuntimeState.DEGRADED
+    assert snapshot.last_error_type == "RuntimeError"
+    assert snapshot.next_poll_seconds == 2
+
+
+def test_continuity_break_is_exposed_and_not_reported_as_healthy():
+    times = iter([T0, T0 + timedelta(milliseconds=1)])
+    runtime = MT5PollingRuntime(
+        FakeBridge(continuity_break=True), FakeStore(),
+        clock=lambda: next(times),
+    )
+    runtime.run_once()
+    assert runtime.snapshot().state == MT5RuntimeState.CONTINUITY_BREAK
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"poll_interval_seconds": 0},
+    {"base_backoff_seconds": 0},
+    {"base_backoff_seconds": 2, "max_backoff_seconds": 1},
+])
+def test_runtime_rejects_invalid_timing_configuration(kwargs):
+    with pytest.raises(ValueError):
+        MT5PollingRuntime(FakeBridge(), FakeStore(), **kwargs)
+
+
+def test_runtime_rejects_naive_clock_before_polling():
+    runtime = MT5PollingRuntime(
+        FakeBridge(), FakeStore(), clock=lambda: datetime(2026, 12, 12),
+    )
+    with pytest.raises(ValueError, match="timezone-aware"):
+        runtime.run_once()
