@@ -493,3 +493,13 @@ This checkpoint supersedes older progress notes above where implementation statu
 - Driver replay reconstructs bounded `MacroDriverContext` from a source-time lookback window, applying the availability-time cutoff before context construction. It rejects oversized windows rather than silently truncating and rejects naive timestamps. Calendar replay loads only events received by the requested availability time; publication visibility remains governed by `MacroEventCalendar.snapshot`.
 - Added restart, causal future/late exclusion, publication cutoff, idempotency/conflict, rights, payload, retention, bounded-capacity and timezone-validation tests.
 - This closes the **persistence/replay foundation** for typed macro drivers and calendar events only. It does not connect a real calendar or DXY/yield/silver provider, establish supplier rights, produce surprise scores, or feed trade decisions. No live data was ingested.
+
+
+### Persistent ETF and futures archive integration (2026-12-12)
+
+- Added `app/data/cross_market_instrument_archive.py` with a dedicated SQLite schema for ETF-share quotes and explicit futures-contract quotes. These event types are deliberately separate from the XAUUSD and macro-context archives.
+- ETF rows preserve provider/feed/instrument, currency, quote unit (for example USD/share), raw bid/ask, vendor adjustment factor and evidence, rights evidence, original source bytes/hash, source/receive timestamps, and the exact exchange-session interval/calendar evidence used for the quote.
+- Futures rows preserve provider, instrument, exact contract month, currency/quote unit, bid/ask, tick size, first-notice/last-trade metadata and exchange-calendar evidence. A quote must match its registered contract metadata. Contract months remain distinct; no continuous series or cross-month price stitching is produced.
+- Both replay paths apply independent source-time and availability-time cutoffs, preserve rights metadata, enforce bounded result capacity, support restart reconstruction, verify original-payload SHA-256, reject conflicting duplicate identities, and support append-only retention purge with an audit log.
+- Tests cover restart, causal exclusion of future and late arrivals, share/contract unit preservation, session/contract metadata, duplicate conflicts, rights, payload integrity, retention and replay capacity.
+- This is a persistence/replay foundation only. It does not add licensed live ETF/futures providers, prove exchange calendar correctness, feed these features into trade decisions, or establish predictive value. No live supplier data was ingested.
