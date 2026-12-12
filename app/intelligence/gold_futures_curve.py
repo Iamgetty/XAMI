@@ -144,11 +144,17 @@ class GoldFuturesCurve:
         keys = [(item.provider, item.instrument, item.contract_month) for item in contracts]
         if len(keys) != len(set(keys)):
             raise ValueError("duplicate futures contract identity")
-        ordered = sorted(contracts, key=lambda item: (item.last_trade_at, item.contract_month))
-        for previous, current in zip(ordered, ordered[1:]):
-            if current.last_trade_at <= previous.last_trade_at:
-                raise ValueError("contract expiries must be strictly increasing")
-        self.contracts = tuple(ordered)
+        by_market: dict[tuple[str, str], list[GoldFutureContract]] = {}
+        for item in contracts:
+            by_market.setdefault((item.provider, item.instrument), []).append(item)
+        for market_contracts in by_market.values():
+            ordered_market = sorted(market_contracts, key=lambda item: item.last_trade_at)
+            for previous, current in zip(ordered_market, ordered_market[1:]):
+                if current.last_trade_at <= previous.last_trade_at:
+                    raise ValueError("contract expiries must be strictly increasing within provider/instrument")
+        self.contracts = tuple(sorted(
+            contracts, key=lambda item: (item.last_trade_at, item.provider, item.instrument, item.contract_month)
+        ))
         self.roll_window = roll_window
         self.max_quote_age = max_quote_age
         self.max_pair_skew = max_pair_skew
