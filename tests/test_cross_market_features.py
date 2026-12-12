@@ -202,3 +202,22 @@ def test_small_negative_window_start_lag_is_accepted_when_windows_overlap(tmp_pa
     assert all(source.window_start_lag_seconds == -1 for source in features.sources)
     assert features.xauusd_agreement.status == "READY"
     assert features.xauusd_agreement.independent_provider_count == 2
+
+
+def test_mutually_aligned_but_old_windows_do_not_vote_on_current_decision(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "old-aligned-windows.sqlite")
+    add_series(store, provider="broker-a", feed="cfd", seconds=(0, 8))
+    add_series(store, provider="spot-b", feed="spot", market_type="spot_otc",
+               prices=("2050", "2052"), seconds=(0, 8))
+    replay = CrossMarketArchiveReplayer(store).replay(
+        [ReplayStream("broker-a", "cfd"), ReplayStream("spot-b", "spot")],
+        event_time=T0 + timedelta(seconds=10),
+        availability_time=T0 + timedelta(seconds=10, milliseconds=200),
+        lookback=timedelta(seconds=10),
+        max_source_age=timedelta(seconds=5), max_receive_age=timedelta(seconds=5),
+    )
+    features = CrossMarketFeatureBuilder().build(replay, max_end_skew_seconds=1)
+    assert all(source.window_end_age_seconds == 2 for source in features.sources)
+    assert features.xauusd_agreement.status == "WINDOWS_NOT_ALIGNED"
+    assert features.xauusd_agreement.direction == "INSUFFICIENT"
+    assert features.xauusd_agreement.independent_provider_count == 0
