@@ -162,6 +162,13 @@ class TickFeedIncrementalCollector:
             self._reserve_request(request_now.astimezone(timezone.utc))
             page = self.adapter.fetch_tick_page(since=page_start, end=end, limit=self.page_limit)
             request_count += 1
+            # Treat the provider's requested interval as a hard trust boundary.
+            # Out-of-window rows can otherwise leak future data into replay or
+            # silently skip history when a provider pagination cursor is faulty.
+            for event in page.events:
+                source_time = event.observation.source_timestamp
+                if source_time < page_start or source_time > end:
+                    raise RuntimeError("TickFeed returned an event outside the requested page window")
             fetched.extend(page.events)
             if not page.truncated:
                 break
@@ -170,6 +177,8 @@ class TickFeedIncrementalCollector:
             next_start = self.adapter._parse_time(page.next_start_time, "next_start_time")
             if next_start <= page_start:
                 raise RuntimeError("TickFeed pagination cursor did not advance")
+            if next_start > end:
+                raise RuntimeError("TickFeed pagination cursor advanced beyond the requested window")
             page_start = next_start
 
         emitted: list[ProviderEvent] = []
