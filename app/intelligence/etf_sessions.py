@@ -61,6 +61,7 @@ class ETFQuote:
     adjustment_evidence_ref: str
     rights_status: Literal["research_approved", "commercial_approved"]
     rights_evidence_ref: str
+    session_id: str | None = None
 
     def __post_init__(self) -> None:
         for value, name in (
