@@ -97,6 +97,8 @@ class GoldFutureQuote:
 
 @dataclass(frozen=True, slots=True)
 class FuturesContractState:
+    provider: str
+    instrument: str
     contract_month: str
     mid: float | None
     source_age_seconds: float | None
@@ -178,7 +180,9 @@ class GoldFuturesCurve:
             days_last = (contract.last_trade_at - event_time).total_seconds() / 86400
             days_notice = ((contract.first_notice_at - event_time).total_seconds() / 86400
                            if contract.first_notice_at else None)
-            roll_active = 0 <= days_last <= self.roll_window.total_seconds() / 86400
+            roll_trigger = contract.first_notice_at or contract.last_trade_at
+            days_to_roll_trigger = (roll_trigger - event_time).total_seconds() / 86400
+            roll_active = 0 <= days_to_roll_trigger <= self.roll_window.total_seconds() / 86400
             if days_last < 0:
                 status = "EXPIRED"
             elif days_notice is not None and days_notice < 0:
@@ -194,7 +198,7 @@ class GoldFuturesCurve:
                     status = "READY"
                     usable.append((contract, quote))
             states.append(FuturesContractState(
-                contract.contract_month,
+                contract.provider, contract.instrument, contract.contract_month,
                 float(quote.midpoint) if quote else None,
                 (event_time - quote.source_timestamp).total_seconds() if quote else None,
                 (availability_time - quote.received_at).total_seconds() if quote else None,
@@ -234,12 +238,20 @@ class GoldFuturesCurve:
         active = [state for state in states if state.roll_window_active and state.status == "READY"]
         suggested_pair = None
         if active:
+            front = active[0]
+            front_contract = next(c for c in self.contracts
+                                  if c.provider == front.provider and c.instrument == front.instrument
+                                  and c.contract_month == front.contract_month)
             candidate = next((state for state in states
-                              if state.status == "READY" and state.contract_month != active[0].contract_month
-                              and next(c for c in self.contracts if c.contract_month == state.contract_month).last_trade_at
-                              > next(c for c in self.contracts if c.contract_month == active[0].contract_month).last_trade_at), None)
+                              if state.status == "READY" and state.provider == front.provider
+                              and state.instrument == front.instrument
+                              and state.contract_month != front.contract_month
+                              and next(c for c in self.contracts
+                                       if c.provider == state.provider and c.instrument == state.instrument
+                                       and c.contract_month == state.contract_month).last_trade_at
+                              > front_contract.last_trade_at), None)
             if candidate:
-                suggested_pair = (active[0].contract_month, candidate.contract_month)
+                suggested_pair = (front.contract_month, candidate.contract_month)
 
         return GoldFuturesCurveSnapshot(event_time, availability_time, tuple(states),
                                         tuple(spreads), suggested_pair)
