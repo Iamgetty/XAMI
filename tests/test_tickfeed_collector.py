@@ -83,3 +83,28 @@ def test_collector_advances_cursor_across_quiet_period_and_enforces_budget():
         pass
     else:
         raise AssertionError("request budget should fail closed")
+
+
+
+def test_collector_rejects_provider_events_outside_requested_page_window():
+    import pytest
+
+    adapter = FakeAdapter([make_page([event(2500, 4200.1, 4200.2)])])
+    collector = TickFeedIncrementalCollector(
+        adapter, start_time=T0, clock=lambda: T0 + timedelta(seconds=1),
+    )
+    with pytest.raises(RuntimeError, match="outside the requested page window"):
+        collector.poll_once(end_time=T0 + timedelta(seconds=2))
+
+
+def test_collector_rejects_pagination_cursor_beyond_requested_window():
+    import pytest
+
+    adapter = FakeAdapter([
+        make_page([event(100, 4200.1, 4200.2)], True, "2026-12-11T12:00:03Z"),
+    ])
+    collector = TickFeedIncrementalCollector(
+        adapter, start_time=T0, clock=lambda: T0 + timedelta(seconds=1),
+    )
+    with pytest.raises(RuntimeError, match="advanced beyond the requested window"):
+        collector.poll_once(end_time=T0 + timedelta(seconds=2))
