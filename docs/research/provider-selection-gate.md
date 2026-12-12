@@ -1,6 +1,6 @@
 # XAUUSD provider selection gate
 
-**Status: no provider is approved for XAMI ingestion yet.** This is a technical and licensing gate, not a statement that a vendor is unusable forever.
+**Status (superseding the historical review below): Exness and TickFeed supplier approvals have been confirmed by the user for XAMI. TickFeed retention is approved indefinitely. Their remaining gates are technical qualification and secure access, not obtaining the same supplier approvals again. Other vendors below remain subject to their own stated status and evidence.
 
 ## AllTick — technically interesting, not approved for trading research
 
@@ -71,7 +71,7 @@ References:
 No secondary source is approved by this review. The requirement remains a written grant for XAMI's exact research/model-development, retention, derived-feature, backtesting and downstream-use scope.
 
 
-## TickFeed — strongest current secondary-source lead; not yet approved (2026-12-11)
+## TickFeed — supplier-approved; technical qualification in progress (2026-12-11 review, status corrected 2026-12-12)
 
 Official product materials advertise XAUUSD bid/ask quotes, quote age/freshness, millisecond source timestamps, and paginated historical tick data described as raw tick history covering approximately six rolling months. The provider describes its upstream as a professional OTC dealing feed but does not publish the upstream provider identity. It warns that observations can be delayed, incomplete, revised or inaccurate and says users should not rely on TickFeed as their only source for trading decisions. Its public integration materials list REST and an MCP server; they do not establish a dedicated push WebSocket stream or guarantee millisecond arrival cadence. Millisecond timestamp precision must not be confused with millisecond delivery frequency.
 
@@ -96,7 +96,7 @@ The current official developer guide adds the following technical details:
 
 The Terms of Service licence use within the customer's own software, trading systems, research, analysis and AI applications, and incidental display of derived charts/results. They prohibit raw-data redistribution and competing data services without written permission. They do not explicitly resolve raw-data retention duration, model training/parameter fitting, cloud/subprocessor processing, multi-user hosted access, or use of the resulting model in a commercial XAMI service. Upstream source identity is not published in the developer guide.
 
-**Decision remains: technical lead, not approved.** Before any account creation, paid request, data ingestion or adapter implementation, obtain written confirmation covering (1) raw and normalized data retention/archive rights and deletion obligations, (2) model training/parameter fitting and derived feature retention, (3) cloud processing and hosting, (4) multi-user access and future commercial deployment of model outputs, (5) permission to combine with Exness data, and (6) upstream rights/authority for these grants. Then obtain an authorized sample and validate tick identity, same-millisecond ordering, pagination, corrections, gaps, freshness, clocks and actual cadence. No TickFeed account, key, paid credit or sample has been acquired.
+**Decision (superseded):** user-confirmed supplier approval and indefinite TickFeed retention are accepted project decisions. Do not request them again. Remaining technical work is to configure the existing credential securely, resolve the endpoint-specific HTTP 401, archive a bounded authorized sample, and validate same-millisecond ordering, pagination, corrections, gaps, freshness, clock behavior and actual cadence. Supplier approval does not prove endpoint availability or grant unrestricted raw redistribution; preserve the approved scope and applicable terms.
 
 Official references: https://tickfeed.pro/terms and https://tickfeed.pro/developer-guide.
 
