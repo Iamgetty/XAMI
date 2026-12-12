@@ -147,5 +147,6 @@ def test_http_error_reports_allowlisted_provider_code_without_echoing_body(monke
 
     assert caught.value.status_code == 401
     assert caught.value.provider_code == "unauthorized"
+    assert "/v1/usage" in str(caught.value)
     assert "hidden" not in str(caught.value)
     assert "test-secret" not in str(caught.value)
