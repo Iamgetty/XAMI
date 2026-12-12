@@ -7,7 +7,21 @@
 **Execution instrument:** XAUUSD only (initial Exness MT5 broker symbol `XAUUSDm`).  
 **Intelligence universe:** XAUUSD CFDs across approved providers, spot gold, gold futures, gold ETFs and relevant cross-market/macro drivers; each instrument/feed remains separately identified and rights-gated.  
 **Document status:** Living project charter and continuity record  
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
+
+
+## Current status override — 2026-12-12
+
+This section supersedes older historical entries below wherever they conflict with the current confirmed status.
+
+- **Supplier approvals:** the user confirmed that Exness and TickFeed supplier approvals for XAMI have already been obtained. Do not ask the user to obtain these same approvals again or list supplier approval acquisition as an open gate.
+- **TickFeed retention:** the user confirmed indefinite retention approval. Represent this as `retention_days=None` / no retention expiry for the approved TickFeed raw-data grant. Do not treat retention approval as a missing permission.
+- **Rights scope:** respect the approved provider terms and exact grant. TickFeed's published terms permit use within the customer's own software, trading systems, research, analysis and AI applications, and incidental derived display; raw-data redistribution/resale is restricted absent written permission. Do not infer unrestricted raw redistribution, sublicensing or any broader downstream rights.
+- **Technical onboarding:** adapters, collector, secure-environment credential lookup, rights-gated archive pipeline and persistent checkpoints exist. Remaining work is technical: configure credentials through a secure local/secret-manager path, resolve the TickFeed historical-ticks endpoint's observed HTTP 401, obtain a bounded real sample, and validate source timestamps, pagination, same-millisecond ordering, gaps, duplicates, freshness, clock behavior and restart recovery. No verified TickFeed sample is currently archived.
+- **Exness:** Exness remains the intended initial execution route for exact MT5 symbol `XAUUSDm`. The read-only probe/collector foundation exists; authenticated sustained continuity/history/restart qualification and current contract/session verification remain external technical gates. No live orders are enabled.
+- **Cross-market replay:** the unified causal archive bundle, domain-separated feature builder and end-to-end research pipeline now exist. Exact-head CI run #760 passed on 2026-12-12: **601 passed, 1 existing dependency deprecation warning** (https://github.com/Iamgetty/XAMI/actions/runs/48983913228). Outputs remain diagnostic-only and are not connected to BUY/SELL/NO_TRADE or order execution.
+- **PR stack:** PR #40 remains open, draft and unmerged; it depends on the preceding M5 branch stack. Do not merge or deploy without explicit authorization.
+- **Stage 1:** remains open until real supplier data and Exness continuity qualification pass, trusted clocks/calendars are validated, and integrated features undergo real-data ablation and untouched chronological out-of-sample evaluation. Synthetic CI does not establish predictive edge.
 
 ## 1. Original vision
 Build XAMI as an autonomous, continuously learning gold-market intelligence and trading system. Its execution focus is XAUUSD, initially through Exness MT5 XAUUSDm; its intelligence must extend beyond one broker/feed to relevant gold CFDs, spot gold, COMEX gold futures, gold ETFs and cross-market drivers. Correlate these sources without treating their prices, sessions, liquidity or contract structures as interchangeable. Study price movement, continuation, false moves, reversals and multi-market context; independently decide BUY, SELL or NO_TRADE; calculate risk; and ultimately execute and manage trades autonomously after the required validation and explicit live-trading authorization. Zero losses cannot be guaranteed; design for risk control, uncertainty detection, abstention, continuous evaluation and rollback.
