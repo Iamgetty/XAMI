@@ -144,7 +144,7 @@ class CrossMarketArchiveReplayer:
             last_id = self.store.stream_high_watermark(stream.provider, stream.feed_id)
             for stored in self.store.iter_events_in_source_window(
                 stream.provider, stream.feed_id,
-                start=window_start, end=future_window_end,
+                start=window_start, end=future_window_end, max_event_id=last_id,
             ):
                 if self.verify_payloads and not self.store.verify_event(stored.event_id):
                     raise ReplayIntegrityError(
