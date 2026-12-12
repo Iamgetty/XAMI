@@ -28,6 +28,10 @@ from app.intelligence.cross_market_volatility import (
     CrossMarketVolatilityAnalyzer,
     CrossMarketVolatilitySnapshot,
 )
+from app.intelligence.cross_market_lead_lag import (
+    CrossMarketLeadLagAnalyzer,
+    CrossMarketLeadLagSnapshot,
+)
 from app.intelligence.research_archive_bundle import (
     ResearchArchiveBundle,
     ResearchArchiveSnapshot,
@@ -45,6 +49,7 @@ class ResearchContextFeatures:
     etfs: tuple[ETFSessionSnapshot, ...]
     futures: tuple[GoldFuturesCurveSnapshot, ...]
     volatility: CrossMarketVolatilitySnapshot
+    lead_lag: CrossMarketLeadLagSnapshot
     diagnostic_only: bool = True
 
 
@@ -63,6 +68,7 @@ class ResearchContextFeatureBuilder:
         futures_max_quote_age: timedelta = timedelta(seconds=5),
         futures_max_pair_skew: timedelta = timedelta(seconds=2),
         volatility_analyzer: CrossMarketVolatilityAnalyzer | None = None,
+        lead_lag_analyzer: CrossMarketLeadLagAnalyzer | None = None,
     ) -> None:
         self.gold_builder = gold_builder or CrossMarketFeatureBuilder()
         self.macro_calendar = macro_calendar or MacroEventCalendar()
@@ -71,6 +77,7 @@ class ResearchContextFeatureBuilder:
         self.futures_max_quote_age = futures_max_quote_age
         self.futures_max_pair_skew = futures_max_pair_skew
         self.volatility_analyzer = volatility_analyzer or CrossMarketVolatilityAnalyzer()
+        self.lead_lag_analyzer = lead_lag_analyzer or CrossMarketLeadLagAnalyzer()
 
     def build(
         self,
@@ -161,10 +168,12 @@ class ResearchContextFeatureBuilder:
                 quotes, event_time=event_time, availability_time=availability_time
             ))
 
+        eligible_gold = getattr(archive.gold, "eligible_observations", ())
         volatility = self.volatility_analyzer.analyze(
-            getattr(archive.gold, "eligible_observations", ()),
-            event_time=event_time,
-            availability_time=availability_time,
+            eligible_gold, event_time=event_time, availability_time=availability_time,
+        )
+        lead_lag = self.lead_lag_analyzer.analyze(
+            eligible_gold, event_time=event_time, availability_time=availability_time,
         )
 
         return ResearchContextFeatures(
@@ -174,6 +183,7 @@ class ResearchContextFeatureBuilder:
             etfs=tuple(etfs),
             futures=tuple(futures),
             volatility=volatility,
+            lead_lag=lead_lag,
         )
 
 
