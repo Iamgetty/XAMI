@@ -57,3 +57,40 @@ def test_builder_rejects_invalid_domain_capacity_before_processing(limit):
 def test_builder_rejects_non_bundle_input():
     with pytest.raises(TypeError, match="ResearchArchiveSnapshot"):
         ResearchContextFeatureBuilder().build(object())
+
+
+def test_etf_streams_keep_their_own_exchange_session_identity():
+    from datetime import timedelta
+    from app.intelligence.etf_sessions import ETFExchangeSession, ETFQuote
+
+    now = datetime(2026, 12, 12, 12, tzinfo=timezone.utc)
+    opens = now - timedelta(minutes=5)
+    closes = now + timedelta(minutes=5)
+    session_a = ETFExchangeSession("NYSE-A", opens, closes, "calendar-a")
+    session_b = ETFExchangeSession("NYSE-B", opens, closes, "calendar-b")
+    quote_a = ETFQuote(
+        "provider-a", "feed-a", "GLD", now, now, "200", "200.1",
+        "USD", "USD/share", "1", "adjustment-a",
+        "research_approved", "rights-a", session_id="NYSE-A",
+    )
+    quote_b = ETFQuote(
+        "provider-b", "feed-b", "IAU", now, now, "50", "50.1",
+        "USD", "USD/share", "1", "adjustment-b",
+        "research_approved", "rights-b", session_id="NYSE-B",
+    )
+    archive = ResearchArchiveSnapshot(
+        event_time=now,
+        availability_time=now,
+        gold="gold-replay",
+        macro_drivers=MacroDriverContext(),
+        macro_calendar_events=(),
+        etf_quotes=(quote_a, quote_b),
+        etf_sessions=(session_a, session_b),
+        futures_quotes=(),
+        futures_contracts=(),
+    )
+
+    result = ResearchContextFeatureBuilder(gold_builder=GoldBuilder()).build(archive)
+
+    assert {item.session_id for item in result.etfs} == {"NYSE-A", "NYSE-B"}
+    assert all(item.quote_status == "READY" for item in result.etfs)
