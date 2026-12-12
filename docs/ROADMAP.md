@@ -553,3 +553,11 @@ The user confirmed on 2026-12-11 that supplier approval had already been obtaine
 - Fixed a shutdown race in `SupervisedQuoteWorker`: a `stop(drain=False)` request arriving while the worker waits is now checked before the worker starts another processing batch. Replaced a timing-dependent test with a gated deterministic regression test.
 - Exact current branch head `c6cdf863cf5f42c97212f0ae1471101ffc9e0f42` passed GitHub Actions run #770: **604 passed, 1 existing dependency deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48984241217.
 - No TickFeed request was made by these code changes, no real data was ingested, and no order route, deployment or PR merge was enabled.
+
+
+### End-to-end SQLite archive integration test (2026-12-12)
+
+- Added a full integration test that creates temporary SQLite gold, macro/calendar, ETF and futures archives, persists synthetic fixtures, then runs the real `ResearchArchiveBundle` and `ResearchContextPipeline` without mocked archive or feature-builder interfaces.
+- The test verifies shared causal cutoffs, archive reconstruction, exact ETF session identity, explicit futures contract metadata, macro-driver change calculation and domain-specific feature outputs.
+- Exact tested head `f0455376fe69b4b7551a73827df7d48d2f6425c7` passed GitHub Actions run #774: **605 passed, 1 existing dependency deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48984509840.
+- These are synthetic integration fixtures. They validate that the local archive components compose correctly, not provider access, data quality, predictive value or profitability.
