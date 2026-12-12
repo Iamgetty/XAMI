@@ -115,3 +115,29 @@ def test_expiry_purge_is_audited_and_unexpired_rows_remain(tmp_path):
     with sqlite3.connect(store.path) as db:
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             db.execute("DELETE FROM macro_context_events WHERE event_id=?", (active,))
+
+
+
+def test_driver_replay_rejects_oversized_window_instead_of_truncating(tmp_path):
+    store = MacroContextArchive(tmp_path / "capacity.sqlite")
+    for second in range(3):
+        store.append_driver(driver(second, str(100 + second)),
+                            raw_payload=f"row-{second}".encode())
+    with pytest.raises(ValueError, match="exceeds configured capacity"):
+        store.load_driver_context(
+            event_time=T0 + timedelta(seconds=3),
+            availability_time=T0 + timedelta(seconds=4),
+            lookback=timedelta(seconds=10),
+            max_streams=1,
+            max_observations_per_stream=2,
+        )
+
+
+def test_driver_replay_rejects_naive_clock_values(tmp_path):
+    store = MacroContextArchive(tmp_path / "naive.sqlite")
+    with pytest.raises(ValueError, match="timezone-aware"):
+        store.load_driver_context(
+            event_time=datetime(2026, 12, 12, 12, 0),
+            availability_time=T0,
+            lookback=timedelta(seconds=10),
+        )
