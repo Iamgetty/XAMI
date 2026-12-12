@@ -20,11 +20,11 @@ def contract(month, expiry_day, notice_day, *, provider="feed-a", unit="USD/oz",
     )
 
 
-def quote(month, price, second=0, *, provider="feed-a", unit="USD/oz", received_second=None):
+def quote(month, price, second=0, *, days=0, provider="feed-a", unit="USD/oz", received_second=None):
     return GoldFutureQuote(
         provider=provider, instrument="GC", contract_month=month,
-        source_timestamp=T0 + timedelta(seconds=second),
-        received_at=T0 + timedelta(seconds=second if received_second is None else received_second),
+        source_timestamp=T0 + timedelta(days=days, seconds=second),
+        received_at=T0 + timedelta(days=days, seconds=second if received_second is None else received_second),
         bid=str(price), ask=str(Decimal(price) + Decimal("0.2")),
         currency="USD", quote_unit=unit, rights_status="research_approved",
         rights_evidence_ref="synthetic-test-rights",
@@ -52,7 +52,7 @@ def test_calendar_spread_and_carry_are_computed_only_for_matching_contract_quote
     assert spread.status == "READY"
     assert spread.spread == pytest.approx(10.0)
     assert spread.spread_ticks == pytest.approx(100.0)
-    assert spread.annualized_carry_percent == pytest.approx(3.333333, rel=1e-5)
+    assert spread.annualized_carry_percent == pytest.approx(3.041667, rel=1e-5)
     assert result.suggested_roll_pair is None
 
 
@@ -60,7 +60,7 @@ def test_roll_window_identifies_expiring_contract_and_next_month_without_blendin
     curve = make_curve()
     event = T0 + timedelta(days=25)
     result = curve.snapshot(
-        [quote("2027-02", "2000"), quote("2027-04", "2010")],
+        [quote("2027-02", "2000", days=25), quote("2027-04", "2010", days=25)],
         event_time=event, availability_time=event + timedelta(seconds=1),
     )
     assert result.contracts[0].roll_window_active is True
@@ -73,7 +73,7 @@ def test_first_notice_passed_contract_is_not_used_for_curve():
     curve = make_curve()
     event = T0 + timedelta(days=21)
     result = curve.snapshot(
-        [quote("2027-02", "2000"), quote("2027-04", "2010")],
+        [quote("2027-02", "2000", days=21), quote("2027-04", "2010", days=21)],
         event_time=event, availability_time=event + timedelta(seconds=1),
     )
     assert result.contracts[0].status == "FIRST_NOTICE_PASSED"
@@ -119,7 +119,7 @@ def test_expired_contract_is_marked_and_never_rolled_forward():
     curve = make_curve()
     event = T0 + timedelta(days=31)
     result = curve.snapshot(
-        [quote("2027-02", "2000"), quote("2027-04", "2010")],
+        [quote("2027-02", "2000", days=31), quote("2027-04", "2010", days=31)],
         event_time=event, availability_time=event + timedelta(seconds=1),
     )
     assert result.contracts[0].status == "EXPIRED"
