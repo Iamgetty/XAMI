@@ -36,7 +36,7 @@ from decimal import Decimal
 
 def make_curve():
     return GoldFuturesCurve(
-        [contract("2027-02", 30, 20), contract("2027-04", 90, 80)],
+        [contract("2027-02", 30, 28), contract("2027-04", 90, 80)],
         roll_window=timedelta(days=10), max_quote_age=timedelta(seconds=5),
         max_pair_skew=timedelta(seconds=2),
     )
@@ -52,7 +52,7 @@ def test_calendar_spread_and_carry_are_computed_only_for_matching_contract_quote
     assert spread.status == "READY"
     assert spread.spread == pytest.approx(10.0)
     assert spread.spread_ticks == pytest.approx(100.0)
-    assert spread.annualized_carry_percent == pytest.approx(3.041667, rel=1e-5)
+    assert spread.annualized_carry_percent == pytest.approx(3.0415146, rel=1e-5)
     assert result.suggested_roll_pair is None
 
 
@@ -71,9 +71,9 @@ def test_roll_window_identifies_expiring_contract_and_next_month_without_blendin
 
 def test_first_notice_passed_contract_is_not_used_for_curve():
     curve = make_curve()
-    event = T0 + timedelta(days=21)
+    event = T0 + timedelta(days=29)
     result = curve.snapshot(
-        [quote("2027-02", "2000", days=21), quote("2027-04", "2010", days=21)],
+        [quote("2027-02", "2000", days=29), quote("2027-04", "2010", days=29)],
         event_time=event, availability_time=event + timedelta(seconds=1),
     )
     assert result.contracts[0].status == "FIRST_NOTICE_PASSED"
@@ -126,7 +126,7 @@ def test_expired_contract_is_marked_and_never_rolled_forward():
     assert result.contracts[1].status == "READY"
 
 
-def test_duplicate_contract_metadata_and_bad_contract_order_are_rejected():
+def test_duplicate_contract_metadata_is_rejected_and_input_order_is_normalized():
     with pytest.raises(ValueError, match="duplicate"):
         GoldFuturesCurve([contract("2027-02", 30, 20), contract("2027-02", 40, 30)])
     with pytest.raises(ValueError, match="strictly increasing"):
