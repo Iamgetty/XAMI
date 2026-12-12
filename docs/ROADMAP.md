@@ -571,3 +571,16 @@ The user confirmed on 2026-12-11 that supplier approval had already been obtaine
 - Added tests for exact stream isolation, causal cutoff enforcement, gap exclusion, futures-month separation, and capacity/parameter validation. Integration test now verifies the volatility diagnostics are present in the unified archive pipeline.
 - Exact tested head `e19976dfca64ce63475c1da089729623879dfc48` passed GitHub Actions run #784: **610 passed, 1 existing dependency deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48986015898.
 - These are diagnostic volatility descriptors, not predictive volatility estimates or trading signals. No lead/lag correlation, feature selection, decision-engine connection, live provider ingestion or order execution is implied.
+
+
+## Stage 1 implementation update — 2026-12-12
+
+The Exness MT5 read-only path now has an explicitly supervised runtime in `app/data/mt5_runtime.py`. It provides start/stop lifecycle, serialized polling, paired collector/decision-engine checkpoint commits, startup checkpoint restoration before the first background poll, bounded failure details, exponential retry backoff and explicit healthy/degraded/continuity-break states. It contains no broker order methods. Regression tests cover successful checkpoint commits, failed polls without cursor commits, continuity-break reporting, invalid timing/clock inputs, startup restore and rejection of a bridge without restore support.
+
+Exact implementation head: `a31d2ef68cd339ba19fb94793b4938ed3a37efba`. GitHub Actions CI run #794 passed: **624 passed, 1 existing Starlette/httpx deprecation warning**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48987601330
+
+This closes the code-side supervised-runtime and restart-wiring gap for the MT5 polling component; it does **not** close Batch 1's external terminal qualification gate. A real authenticated terminal sample, current `XAUUSDm` contract specification, bounded live/history continuity capture and restart recovery must still be observed on the user's MT5 machine. The laptop/terminal is currently unavailable, so this cannot be truthfully marked complete from synthetic CI.
+
+TickFeed's durable REST collector, rights-gated archive pipeline and supervised runtime are implemented. Its historical tick endpoint has previously returned HTTP 401 while the live-price endpoint was accessible. This is an endpoint credential/access qualification issue, not an outstanding supplier-approval request. No real TickFeed historical sample has yet been archived; do not mark the independent-secondary-source exit gate complete until the endpoint returns a valid sample and archive/replay succeeds.
+
+**Stage 1 status: engineering implementation is progressing; acceptance is not yet complete.** Remaining blockers are real authenticated Exness terminal qualification and successful TickFeed historical-tick access/ingestion. No live orders, merge or deployment are authorized by this update.
