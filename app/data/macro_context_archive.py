@@ -183,11 +183,15 @@ class MacroContextArchive:
                             lookback,
                             min_observations: int = 2, max_streams: int = 24,
                             max_observations_per_stream: int = 10_000) -> MacroDriverContext:
-        event_time = event_time.astimezone(timezone.utc) if event_time.tzinfo else event_time
-        availability_time = availability_time.astimezone(timezone.utc) if availability_time.tzinfo else availability_time
+        event_iso = _iso(event_time, "event_time")
+        available_iso = _iso(availability_time, "availability_time")
+        event_time = event_time.astimezone(timezone.utc)
+        availability_time = availability_time.astimezone(timezone.utc)
         if availability_time < event_time:
             raise ValueError("availability_time cannot precede event_time")
-        event_iso, available_iso = _iso(event_time, "event_time"), _iso(availability_time, "availability_time")
+        from datetime import timedelta
+        if not isinstance(lookback, timedelta) or lookback <= timedelta(0):
+            raise ValueError("lookback must be a positive timedelta")
         start_iso = _iso(event_time - lookback, "lookback_start")
         context = MacroDriverContext(max_streams=max_streams,
                                      max_observations_per_stream=max_observations_per_stream)
