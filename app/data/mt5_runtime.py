@@ -48,8 +48,12 @@ class MT5PollingRuntime:
         max_backoff_seconds: float = 30.0,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        if not callable(getattr(bridge, "poll_once", None)) or not callable(getattr(bridge, "save_checkpoint", None)):
-            raise TypeError("bridge must provide poll_once and save_checkpoint")
+        if (
+            not callable(getattr(bridge, "poll_once", None))
+            or not callable(getattr(bridge, "save_checkpoint", None))
+            or not callable(getattr(bridge, "load_checkpoint", None))
+        ):
+            raise TypeError("bridge must provide poll_once, save_checkpoint and load_checkpoint")
         if not callable(getattr(checkpoint_store, "save", None)):
             raise TypeError("checkpoint_store must provide durable save")
         for value, name in (
@@ -80,15 +84,25 @@ class MT5PollingRuntime:
         self._last_error_type = None
         self._last_error = None
         self._next_poll_seconds = self.poll_interval_seconds
+        self._restore_attempted = False
 
     def restore(self) -> bool:
         """Restore paired collector/engine state before starting the worker."""
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 raise RuntimeError("cannot restore while the runtime is active")
-            return self.bridge.load_checkpoint(self.checkpoint_store)
+            restored = self.bridge.load_checkpoint(self.checkpoint_store)
+            self._restore_attempted = True
+            return restored
 
     def start(self) -> MT5RuntimeSnapshot:
+        # A fresh process must restore the paired collector/engine checkpoint
+        # before its first poll; otherwise overlap suppression and model windows
+        # silently restart from empty state.
+        with self._lock:
+            should_restore = not self._restore_attempted
+        if should_restore:
+            self.restore()
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
                 return self._snapshot_locked()
