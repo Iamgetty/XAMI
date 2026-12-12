@@ -401,3 +401,11 @@ Not started. Production hardening, monitoring/backups/DR, security review, stage
 - Future-event diagnostics are intentionally limited to the configured `max_source_age` horizon. Clock-offset and archive-order regression diagnostics now describe the bounded replay candidate window, not the entire lifetime archive. Older events outside the requested lookback cannot affect the reconstructed state.
 - Added a regression test with 20 older archived events plus eligible and near-future observations; the replay succeeds with a three-observation window cap and reports the full append high-watermark.
 - Synthetic mechanics only. No live feed, broker, order routing, deployment or trading was used.
+
+
+### Decision-anchored cross-market end-window alignment (2026-12-12)
+
+- Fixed a second alignment defect in `CrossMarketFeatureBuilder`: previously, two providers whose windows ended at the same time could pass mutual end-time skew even when both windows ended too far before the XAUUSD decision timestamp. The configured end-skew tolerance now applies both to each source window's age relative to the decision time and to inter-provider end-time differences.
+- Added a regression test where two feeds end two seconds before the decision, are mutually aligned, but exceed a one-second decision-anchored tolerance. They now produce `WINDOWS_NOT_ALIGNED` and contribute zero independent providers.
+- Exact code/test head: `10f6013ca4007e53d9100dc68d6ed90deb0a283f`. GitHub Actions XAMI CI run #689 passed: **539 passed, 1 existing Starlette/httpx deprecation warning**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48902621846.
+- This remains shadow-only and does not change BUY/SELL/NO_TRADE actions. No real provider data or live routing was used; Stage 1 external acceptance gates remain open.
