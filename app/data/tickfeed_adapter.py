@@ -22,6 +22,12 @@ from app.intelligence.cross_market import GoldMarketObservation, RightsStatus
 class TickFeedAPIError(RuntimeError):
     """Sanitized TickFeed transport, HTTP or response error."""
 
+    def __init__(self, message: str, *, status_code: int | None = None,
+                 provider_code: str | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.provider_code = provider_code
+
 
 @dataclass(frozen=True, slots=True)
 class TickFeedTickPage:
@@ -111,8 +117,29 @@ class TickFeedRESTAdapter:
             with response:
                 raw = response.read()
         except HTTPError as exc:
-            # Do not include request headers, URL query secrets, or credentials.
-            raise TickFeedAPIError(f"TickFeed returned HTTP {exc.code}") from exc
+            # Preserve only a small allowlisted provider error code. Never emit
+            # the response body, URL, headers, credentials or provider message.
+            safe_codes = {
+                "unauthorized", "insufficient_balance", "account_inactive",
+                "two_factor_required", "ip_rate_limited", "unsupported_symbol",
+                "invalid_parameters", "invalid_range", "rate_limited",
+                "upstream_unavailable", "data_unavailable",
+                "upstream_symbol_missing", "busy",
+            }
+            provider_code = None
+            try:
+                error_payload = json.loads(exc.read(8192))
+                candidate = error_payload.get("error", {}).get("code")
+                if isinstance(candidate, str) and candidate in safe_codes:
+                    provider_code = candidate
+            except (UnicodeDecodeError, json.JSONDecodeError, AttributeError, TypeError):
+                pass
+            suffix = f" ({provider_code})" if provider_code else ""
+            raise TickFeedAPIError(
+                f"TickFeed returned HTTP {exc.code}{suffix}",
+                status_code=exc.code,
+                provider_code=provider_code,
+            ) from exc
         except (URLError, TimeoutError, OSError) as exc:
             raise TickFeedAPIError(f"TickFeed request failed: {type(exc).__name__}") from exc
         try:
