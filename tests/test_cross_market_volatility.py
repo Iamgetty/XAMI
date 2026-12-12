@@ -86,9 +86,22 @@ def test_distinct_futures_contracts_are_never_combined():
 
 def test_capacity_and_minimum_return_validation():
     analyzer = CrossMarketVolatilityAnalyzer(max_streams=1)
-    with pytest.raises(ValueError, match="max_streams"):
+    rows = [observation(0, "2000"), observation(1, "2001"), observation(2, "2002")]
+    with pytest.raises(ValueError, match="min_returns"):
         analyzer.analyze(
-            [observation(0, "2000"), observation(1, "2001"), observation(2, "2002")],
-            event_time=T0 + timedelta(seconds=2),
+            rows, event_time=T0 + timedelta(seconds=2),
             availability_time=T0 + timedelta(seconds=3), min_returns=1,
+        )
+    second_stream = GoldMarketObservation(
+        provider="provider-b", feed_id="feed-b", instrument="XAUUSD",
+        market_type="spot_otc", source_timestamp=T0,
+        received_at=T0 + timedelta(milliseconds=100),
+        bid="2000", ask="2000.2", currency="USD", quote_unit="USD/oz",
+        rights_status="research_approved", rights_evidence_ref="test-rights",
+    )
+    with pytest.raises(ValueError, match="stream count exceeds"):
+        analyzer.analyze(
+            rows + [second_stream],
+            event_time=T0 + timedelta(seconds=2),
+            availability_time=T0 + timedelta(seconds=3),
         )
