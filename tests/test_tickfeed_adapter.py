@@ -165,3 +165,60 @@ def test_fetch_live_quote_rejects_invalid_snapshot(payload):
     source, _ = adapter(payload)
     with pytest.raises(TickFeedAPIError):
         source.fetch_live_quote()
+
+
+def test_http_errors_expose_only_allowlisted_provider_code_not_response_body():
+    from urllib.error import HTTPError
+
+    error_body = json.dumps({
+        "error": {
+            "code": "unauthorized",
+            "message": "request rejected; echoed-secret=test-secret",
+        }
+    }).encode()
+
+    def unauthorized(request, *, timeout):
+        raise HTTPError(
+            request.full_url, 401, "Unauthorized", {}, BytesIO(error_body)
+        )
+
+    source = TickFeedRESTAdapter(
+        api_key="test-secret",
+        rights_evidence_ref="supplier-approval-record",
+        rights_status="research_approved",
+        opener=unauthorized,
+        clock=lambda: RECEIVED,
+    )
+
+    with pytest.raises(TickFeedAPIError, match="HTTP 401 \\(unauthorized\\)") as caught:
+        source.fetch_tick_page()
+
+    assert caught.value.status_code == 401
+    assert caught.value.provider_code == "unauthorized"
+    assert "test-secret" not in str(caught.value)
+    assert "echoed-secret" not in str(caught.value)
+
+
+def test_http_error_with_unrecognized_code_does_not_echo_provider_text():
+    from urllib.error import HTTPError
+
+    def rejected(request, *, timeout):
+        raise HTTPError(
+            request.full_url, 403, "Forbidden", {},
+            BytesIO(b'{"error":{"code":"unknown","message":"private detail"}}'),
+        )
+
+    source = TickFeedRESTAdapter(
+        api_key="test-secret",
+        rights_evidence_ref="supplier-approval-record",
+        rights_status="research_approved",
+        opener=rejected,
+        clock=lambda: RECEIVED,
+    )
+
+    with pytest.raises(TickFeedAPIError, match="HTTP 403") as caught:
+        source.fetch_tick_page()
+
+    assert caught.value.status_code == 403
+    assert caught.value.provider_code is None
+    assert "private detail" not in str(caught.value)
