@@ -535,3 +535,12 @@ The user confirmed on 2026-12-11 that supplier approval had already been obtaine
 - The new builder and tests have been committed to the engineering branch. Exact-head GitHub Actions run #754 passed on commit `adc36092800d71af6c6b80f2d15a282d3833f89c`: https://github.com/Iamgetty/XAMI/actions/runs/48983690188.
 - Remaining research work: build explicit, causal lead/lag and volatility/regime feature definitions; produce per-family feature ablation reports; validate them on approved real data using untouched chronological out-of-sample windows. Synthetic tests do not establish predictive value or a trading edge.
 - No supplier data ingestion, deployment, PR merge, account mutation or live order routing occurred.
+
+
+### End-to-end research replay pipeline (2026-12-12)
+
+- Added `ResearchContextPipeline` to invoke `ResearchArchiveBundle.replay` and then `ResearchContextFeatureBuilder.build` in one read-only operation, carrying the exact event-time and availability-time cutoffs through the whole path.
+- Replay and feature-builder options are explicit and independently configurable. The result retains both the archive snapshot and domain-separated feature output for audit/research.
+- Added orchestration tests verifying call order, shared cutoffs, option forwarding and diagnostic-only status.
+- Exact-head GitHub Actions run #759 passed on commit `07711cd837fb9d0d32c5e160f679e1f383c082d4`: https://github.com/Iamgetty/XAMI/actions/runs/48983859466.
+- This pipeline is callable engineering infrastructure only. It does not start provider collectors, supply real data, write to archives, feed the trading decision engine, or place orders. Stage 1 real-data acceptance gates remain open.
