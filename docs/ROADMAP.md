@@ -561,3 +561,13 @@ The user confirmed on 2026-12-11 that supplier approval had already been obtaine
 - The test verifies shared causal cutoffs, archive reconstruction, exact ETF session identity, explicit futures contract metadata, macro-driver change calculation and domain-specific feature outputs.
 - Exact tested head `f0455376fe69b4b7551a73827df7d48d2f6425c7` passed GitHub Actions run #774: **605 passed, 1 existing dependency deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48984509840.
 - These are synthetic integration fixtures. They validate that the local archive components compose correctly, not provider access, data quality, predictive value or profitability.
+
+
+### Causal realized-volatility research layer (2026-12-12)
+
+- Replay results now retain the exact eligible `GoldMarketObservation` rows after both event-time and availability-time filtering, preserving each provider/feed/instrument/contract identity.
+- Added `CrossMarketVolatilityAnalyzer` and wired it into `ResearchContextFeatureBuilder`. It calculates within-stream log-return realized volatility (root sum of squared interval returns), mean/max absolute return, observed coverage and median sample interval.
+- No annualization or forecasting is implied. Large gaps can be excluded explicitly; the analyzer never forward-fills, never combines futures contract months, and fails closed if observations exceed either causal cutoff or configured capacity.
+- Added tests for exact stream isolation, causal cutoff enforcement, gap exclusion, futures-month separation, and capacity/parameter validation. Integration test now verifies the volatility diagnostics are present in the unified archive pipeline.
+- Exact tested head `e19976dfca64ce63475c1da089729623879dfc48` passed GitHub Actions run #784: **610 passed, 1 existing dependency deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48986015898.
+- These are diagnostic volatility descriptors, not predictive volatility estimates or trading signals. No lead/lag correlation, feature selection, decision-engine connection, live provider ingestion or order execution is implied.
