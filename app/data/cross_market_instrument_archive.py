@@ -202,7 +202,8 @@ class CrossMarketInstrumentArchive:
                 source_timestamp=_dt(x["source_timestamp"]),received_at=_dt(x["received_at"]),
                 bid=x["bid"],ask=x["ask"],currency=x["currency"],quote_unit=x["quote_unit"],
                 adjustment_factor=x["adjustment_factor"],adjustment_evidence_ref=x["adjustment_evidence_ref"],
-                rights_status=x["rights_status"],rights_evidence_ref=x["rights_evidence_ref"],\n                session_id=s["session_id"])
+                rights_status=x["rights_status"],rights_evidence_ref=x["rights_evidence_ref"],
+                session_id=s["session_id"])
             session=ETFExchangeSession(s["session_id"],_dt(s["opens_at"]),_dt(s["closes_at"]),s["calendar_evidence_ref"])
             quotes.append(q); sessions[(session.session_id,session.opens_at,session.closes_at)]=session
         return tuple(quotes),tuple(sorted(sessions.values(),key=lambda v:v.opens_at))
