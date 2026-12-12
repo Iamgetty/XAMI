@@ -30,7 +30,7 @@ class ResearchContextFeatures:
     """One causal feature result; all sub-features remain diagnostic-only."""
 
     gold: CrossMarketFeatureSnapshot
-    macro_drivers: object
+    macro_drivers: MacroDriverSnapshot
     macro_calendar: MacroEventSnapshot
     etfs: tuple[ETFSessionSnapshot, ...]
     futures: tuple[GoldFuturesCurveSnapshot, ...]
@@ -109,19 +109,13 @@ class ResearchContextFeatureBuilder:
             raise ValueError("ETF feature stream count exceeds configured capacity")
         etfs = []
         for key, quotes in sorted(etf_groups.items()):
+            session_ids = {quote.session_id for quote in quotes if quote.session_id}
             quote_sessions = tuple(
                 session for session in archive.etf_sessions
-                if any(session.session_id == getattr(quote, "session_id", None)
-                       for quote in quotes)
+                if session.session_id in session_ids
             )
-            # Archive quotes do not duplicate session IDs on the quote object;
-            # select sessions that cover at least one quote in this exact stream.
-            if not quote_sessions:
-                quote_sessions = tuple(
-                    session for session in archive.etf_sessions
-                    if any(session.opens_at <= quote.source_timestamp < session.closes_at
-                           for quote in quotes)
-                )
+            if len(session_ids) != len(quote_sessions):
+                raise ValueError("ETF quote is missing its exact archived exchange session")
             etfs.append(ETFSessions(
                 max_quote_age_seconds=self.etf_max_quote_age_seconds
             ).snapshot(
