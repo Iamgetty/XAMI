@@ -13,7 +13,7 @@ Implemented foundations:
 - Cross-market gold context foundation for separate CFD, spot/OTC, futures and ETF streams.
 - Append-only SQLite cross-market raw-event archive with provenance, rights evidence, original payload hashes and restart cursors.
 - Separate event-time and availability-time cutoffs in cross-market snapshots to reduce look-ahead leakage.
-- PR #40 exact head `6cb7e7aa551a9699d4214a68f952abc15c7e4942`; latest verified CI run #530: 425 passed, one existing Starlette/httpx deprecation warning.
+- PR #40 current head `7a0dd2daa61f08443ee76cf4f8f856607e378dcf`; exact-head CI run #801: 628 passed, one existing Starlette/httpx deprecation warning. PR #40 remains draft, open and unmerged.
 
 Not yet delivered or proven:
 - A real, approved supplier feed successfully connected to XAMI (supplier approval is already confirmed; technical ingestion remains to be completed).
@@ -22,6 +22,16 @@ Not yet delivered or proven:
 - Empirical edge and robustness on approved real data, including untouched holdout.
 - Account-aware sizing, full MT5 order and position lifecycle, broker reconciliation and emergency controls.
 - Sustained paper/shadow operation, production operations/security review, live deployment or live trading.
+
+### Latest engineering update (2026-12-12)
+
+- Added supervised, explicitly started Exness MT5 polling runtime with startup checkpoint restore, serialized lifecycle transitions, bounded retry backoff, health/continuity states and checkpoint-after-success semantics. Runtime has no broker order methods.
+- Added SQLite-backed MT5 runtime restart coverage and concurrent-start regression tests.
+- TickFeed collector now rejects any provider event outside the exact requested page interval and rejects pagination cursors that fail to advance or move beyond the requested end time. Regression tests cover both cases.
+- TickFeed archival prevalidates the full batch, commits archive rows atomically, and acknowledges the durable cursor only after archive success. Failed archival retains the pending batch for retry.
+- Exact-head CI run #801 passed: **628 tests passed, 1 existing Starlette/httpx deprecation warning**.
+- Remaining Stage 1 external qualification is unchanged: authenticated Exness MT5 terminal sample/contract verification and successful TickFeed historical-tick endpoint ingestion. TickFeed supplier approval and indefinite retention are already user-confirmed; endpoint HTTP 401 is a technical access issue, not a supplier-approval request.
+- No live orders, merge or deployment.
 
 ## Delivery batches
 
