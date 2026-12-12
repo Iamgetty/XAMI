@@ -448,3 +448,11 @@ Not started. Production hardening, monitoring/backups/DR, security review, stage
 - Added bounded-capacity, duplicate-ID, rights and causal-cutoff tests. No news-text ingestion, actual/forecast surprise scoring, macro provider adapter, or decision-engine connection is implied.
 - Code/test commits: `e313c54d224e12b875e6b2b2adc2214338fb7a31`, `c57cc5be1c6d424b690a947f9849edc69fe6889d`, and `b4abea0514ce4df6f7ad709dc44b643d43b089ec`. Exact code/test head `b4abea0514ce4df6f7ad709dc44b643d43b089ec` passed GitHub Actions run #714: **567 passed, 1 existing Starlette/httpx deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48904782566. Documentation follow-up commits are separate from that tested code head.
 - Stage 1 remains open pending evidence-backed calendar/data rights, real provider feeds, persistent replay integration and real-data validation.
+
+
+### Futures provider-calendar isolation hardening (2026-12-12)
+
+- Corrected futures metadata ordering so expiry monotonicity is enforced within each provider/instrument calendar, not globally across providers. Independent vendors can legitimately publish the same contract months and expiry dates.
+- Added regression coverage for two providers carrying the same contract months: each provider's calendar spreads remain separately calculable, while cross-provider contract comparisons are marked NOT_COMPARABLE.
+- Exact code/test head `8d04bec5f5cb3a1987b9a01d7ad38552734d5882` passed GitHub Actions run #720: **568 passed, 1 existing Starlette/httpx deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48904961750.
+- This remains explicit-contract, diagnostic-only research. Real exchange metadata and provider rights are still required.
