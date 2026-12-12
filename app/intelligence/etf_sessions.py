@@ -7,7 +7,7 @@ allow ETF share prices to vote in XAUUSD directional agreement.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
@@ -192,7 +192,7 @@ class ETFSessions:
                                       "STALE", float(latest.midpoint), float(latest.adjusted_midpoint),
                                       None, source_age, receive_age, float(latest.adjustment_factor))
         baseline_candidates = [q for q in session_quotes
-                               if q.source_timestamp >= event_time.timestamp() - lookback_seconds]
+                               if q.source_timestamp >= event_time - timedelta(seconds=lookback_seconds)]
         baseline = baseline_candidates[0] if baseline_candidates else None
         change = (float((latest.adjusted_midpoint / baseline.adjusted_midpoint - Decimal("1"))
                         * Decimal("10000")) if baseline and baseline.adjusted_midpoint > 0 else None)
