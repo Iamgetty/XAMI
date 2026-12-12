@@ -127,3 +127,25 @@ def test_http_errors_are_sanitized(monkeypatch):
     with pytest.raises(preflight.TickFeedPreflightError, match="HTTP 401") as exc:
         preflight.run_preflight(api_key="secret-test-key")
     assert "secret-test-key" not in str(exc.value)
+
+
+def test_http_error_reports_allowlisted_provider_code_without_echoing_body(monkeypatch):
+    from urllib.error import HTTPError
+
+    def unauthorized(request, timeout):
+        raise HTTPError(
+            request.full_url, 401, "Unauthorized", {},
+            BytesIO(b'{"error":{"code":"unauthorized","message":"secret=hidden"}}'),
+        )
+
+    monkeypatch.setattr(preflight, "urlopen", unauthorized)
+    with pytest.raises(
+        preflight.TickFeedPreflightError,
+        match="HTTP 401 \\(unauthorized\\)",
+    ) as caught:
+        preflight.run_preflight(api_key="test-secret")
+
+    assert caught.value.status_code == 401
+    assert caught.value.provider_code == "unauthorized"
+    assert "hidden" not in str(caught.value)
+    assert "test-secret" not in str(caught.value)
