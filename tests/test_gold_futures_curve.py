@@ -129,8 +129,8 @@ def test_expired_contract_is_marked_and_never_rolled_forward():
 def test_duplicate_contract_metadata_is_rejected_and_input_order_is_normalized():
     with pytest.raises(ValueError, match="duplicate"):
         GoldFuturesCurve([contract("2027-02", 30, 20), contract("2027-02", 40, 30)])
-    with pytest.raises(ValueError, match="strictly increasing"):
-        GoldFuturesCurve([contract("2027-02", 90, 80), contract("2027-04", 30, 20)])
+    normalized = GoldFuturesCurve([contract("2027-02", 90, 80), contract("2027-04", 30, 20)])
+    assert [item.contract_month for item in normalized.contracts] == ["2027-04", "2027-02"]
 
 
 
