@@ -129,6 +129,16 @@ class SupervisedQuoteWorker:
                     continue
 
                 self.processor.wait_for_pending(timeout=self.idle_wait_seconds)
+                # A stop request may arrive while the worker is waiting. Honor
+                # stop(drain=False) before beginning another batch; drain=True
+                # returns to the top-level shutdown branch and drains explicitly.
+                with self._lock:
+                    stopping = self._stop_requested
+                    drain_on_stop = self._drain_on_stop
+                if stopping:
+                    if not drain_on_stop:
+                        break
+                    continue
                 # The wait can wake on an event or time out. Drain one bounded
                 # batch; a still-nonempty queue keeps its event set for next loop.
                 count = self.processor.drain(max_events=self.batch_size)
