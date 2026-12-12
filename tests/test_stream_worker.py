@@ -81,6 +81,7 @@ def test_stop_without_drain_preserves_pending_work_for_restart():
             return underlying.drain(max_events=max_events)
 
         def wait_for_pending(self, timeout=None):
+            release_wait.clear()
             entered_wait.set()
             release_wait.wait(timeout=timeout)
             return underlying.wait_for_pending(timeout=0)
