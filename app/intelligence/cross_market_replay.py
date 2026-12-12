@@ -85,6 +85,7 @@ class CrossMarketReplayResult:
     source_clock_diagnostics: tuple[SourceClockDiagnostics, ...]
     continuity_gaps: tuple[ContinuityGap, ...]
     state_lineage: tuple[ReplayStateLineage, ...]
+    eligible_observations: tuple[GoldMarketObservation, ...] = ()
 
 
 class ReplayIntegrityError(RuntimeError):
@@ -296,4 +297,5 @@ class CrossMarketArchiveReplayer:
             source_clock_diagnostics=diagnostics,
             continuity_gaps=tuple(continuity_gaps),
             state_lineage=tuple(state_lineage),
+            eligible_observations=tuple(item.observation for item in eligible),
         )
