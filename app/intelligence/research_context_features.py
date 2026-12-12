@@ -162,7 +162,7 @@ class ResearchContextFeatureBuilder:
             ))
 
         volatility = self.volatility_analyzer.analyze(
-            archive.gold.eligible_observations,
+            getattr(archive.gold, "eligible_observations", ()),
             event_time=event_time,
             availability_time=availability_time,
         )
