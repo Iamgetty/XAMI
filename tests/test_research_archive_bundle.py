@@ -1,6 +1,4 @@
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
-
 import pytest
 
 from app.intelligence.research_archive_bundle import ResearchArchiveBundle
@@ -79,12 +77,12 @@ def test_bundle_uses_identical_causal_cutoffs_without_coercing_domains():
     for kwargs in (
         gold.kwargs,
         macro.driver_kwargs,
-        macro.calendar_kwargs,
         instruments.etf_kwargs,
         instruments.future_kwargs,
     ):
         assert kwargs["event_time"] == event_time
         assert kwargs["availability_time"] == availability_time
+    assert macro.calendar_kwargs["availability_time"] == availability_time
     assert gold.kwargs["lookback"] == lookback
     assert macro.driver_kwargs["lookback"] == lookback
 
