@@ -24,7 +24,11 @@ from app.intelligence.macro_event_context import (
     MacroEventCalendar,
     MacroEventSnapshot,
 )
-from app.intelligence.research_archive_bundle import (\n    ResearchArchiveBundle,\n    ResearchArchiveSnapshot,\n    ReplayStream,\n)
+from app.intelligence.research_archive_bundle import (
+    ResearchArchiveBundle,
+    ResearchArchiveSnapshot,
+    ReplayStream,
+)
 
 
 @dataclass(frozen=True, slots=True)
