@@ -532,6 +532,6 @@ The user confirmed on 2026-12-11 that supplier approval had already been obtaine
 - Domain separation is retained: ETF share prices are not compared with USD/oz gold, futures contracts are not stitched, macro driver units remain distinct, and the result is explicitly diagnostic-only. No BUY/SELL/NO_TRADE action or execution path consumes these outputs.
 - Hardened ETF session provenance by retaining the exact session ID on each quote reconstructed from the archive. The feature builder selects only that stream's exact archived sessions; this avoids accidentally combining overlapping sessions from unrelated ETF exchanges.
 - Added tests for shared causal cutoffs, diagnostic-only output, capacity validation, and independent ETF session identity.
-- The new builder and tests have been committed to the engineering branch. Exact-head CI is running; do not mark this integration validated until the latest run completes successfully.
+- The new builder and tests have been committed to the engineering branch. Exact-head GitHub Actions run #754 passed on commit `adc36092800d71af6c6b80f2d15a282d3833f89c`: https://github.com/Iamgetty/XAMI/actions/runs/48983690188.
 - Remaining research work: build explicit, causal lead/lag and volatility/regime feature definitions; produce per-family feature ablation reports; validate them on approved real data using untouched chronological out-of-sample windows. Synthetic tests do not establish predictive value or a trading edge.
 - No supplier data ingestion, deployment, PR merge, account mutation or live order routing occurred.
