@@ -172,7 +172,7 @@ class MacroContextArchive:
         }
         return self._append(
             event_type="calendar", provider=event.provider, feed_id="calendar",
-            instrument=event.category, source_key=event.event_id,
+            instrument="calendar_event", source_key=event.event_id,
             source_timestamp=event.scheduled_at, received_at=event.received_at,
             normalized=normalized, raw_payload=raw_payload, rights_status=event.rights_status,
             rights_evidence_ref=event.rights_evidence_ref,
@@ -180,9 +180,13 @@ class MacroContextArchive:
         )
 
     def load_driver_context(self, *, event_time: datetime, availability_time: datetime,
-                            lookback, max_source_age, max_receive_age,
+                            lookback,
                             min_observations: int = 2, max_streams: int = 24,
                             max_observations_per_stream: int = 10_000) -> MacroDriverContext:
+        event_time = event_time.astimezone(timezone.utc) if event_time.tzinfo else event_time
+        availability_time = availability_time.astimezone(timezone.utc) if availability_time.tzinfo else availability_time
+        if availability_time < event_time:
+            raise ValueError("availability_time cannot precede event_time")
         event_iso, available_iso = _iso(event_time, "event_time"), _iso(availability_time, "availability_time")
         start_iso = _iso(event_time - lookback, "lookback_start")
         context = MacroDriverContext(max_streams=max_streams,
