@@ -59,7 +59,7 @@ def _get_json(path: str, api_key: str, *, params: dict[str, str] | None = None, 
             pass
         suffix = f" ({provider_code})" if provider_code else ""
         raise TickFeedPreflightError(
-            f"TickFeed HTTP {exc.code}{suffix}",
+            f"TickFeed {path} HTTP {exc.code}{suffix}",
             status_code=exc.code,
             provider_code=provider_code,
         ) from exc
