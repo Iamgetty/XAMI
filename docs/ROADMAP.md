@@ -456,3 +456,31 @@ Not started. Production hardening, monitoring/backups/DR, security review, stage
 - Added regression coverage for two providers carrying the same contract months: each provider's calendar spreads remain separately calculable, while cross-provider contract comparisons are marked NOT_COMPARABLE.
 - Exact code/test head `8d04bec5f5cb3a1987b9a01d7ad38552734d5882` passed GitHub Actions run #720: **568 passed, 1 existing Starlette/httpx deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48904961750.
 - This remains explicit-contract, diagnostic-only research. Real exchange metadata and provider rights are still required.
+
+
+## Stage 1 closeout checkpoint — 2026-12-12 (current branch review)
+
+This checkpoint supersedes older progress notes above where implementation status conflicts. It does **not** waive real-data, legal-rights, account or empirical acceptance gates.
+
+- Current engineering branch: `xami/integrated-decision-engine-m6`.
+- Current reviewed branch head at checkpoint: `a17196e91fea2eeddd876a7b3c48b57d41a080f9`.
+- Exact-head GitHub Actions XAMI CI run #726 passed: **all configured test job steps successful**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48963058479.
+- PR #40 remains open, draft and unmerged. No deployment, supplier ingestion, account mutation or order routing was performed.
+
+### Stage 1 implementation status
+
+- **Batch 0:** current-head CI is green. PR review/reconciliation remains open; keep PR draft.
+- **Batch 1 — Exness:** adapter, bounded history/polling, overlap diagnostics, checkpoint/restart and paper bridge are implemented. The existing terminal diagnostics are short samples, not a continuity/restart qualification. Real authenticated MT5 continuity/history qualification, current account-specific contract/session verification and written data-use scope remain open.
+- **Batch 2 — replay:** bounded source-time range reads, high-watermark isolation, payload verification, event-time/availability-time cutoffs, durable consumer acknowledgements, session-aware gap diagnostics and concurrency-isolation regression coverage are implemented and CI-tested. Trusted source-clock calibration and real provider calendar/session qualification remain open.
+- **Batch 3 — source onboarding:** fail-closed rights registry, retention-enforced raw archive, TickFeed REST adapter/collector/runtime and durable poll checkpoint are implemented. User-reported supplier approval and TickFeed indefinite raw retention are recorded, but exact supplier/feed/instrument/purpose grants and evidence are not populated. Model-training, cloud-processing and commercial/multi-user rights are not inferred. No real TickFeed API request or sample ingestion has occurred.
+- **Batch 4 — cross-market features:** CFD/spot aligned features and shadow bridge exist; explicit-contract futures curve/roll diagnostics, session-aware ETF diagnostics, typed DXY/yield/silver context and causal macro-event windows now also have tested foundations. Futures, ETF and macro modules remain diagnostic foundations rather than a complete persistent, provider-backed feature path. Remaining engineering includes durable persistence/replay integration for those typed contexts, validated lead/lag and volatility/regime research, decision/API observability, and feature ablation.
+
+### Remaining Stage 1 acceptance gates (not code-only)
+
+1. Obtain and register the exact written Exness and TickFeed grants for the contracting entity, feeds/instruments, retention, research/model development, cloud processing and intended use. TickFeed indefinite raw retention alone does not grant these other purposes.
+2. On the authenticated Exness MT5 desktop, complete a bounded continuity/history/restart run and re-verify the current `XAUUSDm` contract and session metadata. No credentials should be shared in chat.
+3. Configure supplier credentials outside source control and make an authorized, bounded TickFeed sample request; validate timestamps, coverage, gaps, duplicates and archive/restart behavior. No real sample is currently in the archive.
+4. Validate trusted source-clock references and provider-specific calendars against real observations.
+5. Run feature ablation and untouched chronological out-of-sample evaluation on approved real data. Synthetic CI cannot establish predictive value or a trading edge.
+
+**Stage 1 remains open until these gates pass.** The code foundation is materially advanced, but it is not safe or accurate to mark the stage complete while there is no rights-cleared real supplier sample and no real Exness continuity qualification. Stage 2 autonomous execution, persistent outcome learning, model promotion, demo soak and live trading are not part of this closeout and remain disabled.
