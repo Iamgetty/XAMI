@@ -717,3 +717,13 @@ Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is 
 - Added synthetic tests for curve spread/carry, roll-window identification, first notice, expiry, two-clock filtering, quote skew, rights and contract metadata validation. Corrected fixtures to anchor quotes to the replay event time and use the exact 60-day expiry interval in carry expectations.
 - Code/test commits: `599ac802fe67b0d80b4522c21b5e0f38b164b3dc`, `e7173463522cde91e1f70c83fada7444cebdcb1a`, and `e8f091e3ee1446002959e289ad7700721401f086`. Exact-head CI run #698: https://github.com/Iamgetty/XAMI/actions/runs/48903854170 (pending at documentation time).
 - This is diagnostic-only and not yet wired to archive replay or XAUUSD decisions. Contract calendar metadata must come from an approved, verified exchange/provider source; synthetic tests do not establish actual COMEX dates, provider rights, roll liquidity or trading rules. Stage 1 remains open.
+
+
+### Session-aware ETF diagnostics (2026-12-12)
+
+- Added `app/intelligence/etf_sessions.py` with explicit UTC exchange-session intervals, one-stream ETF quote identity, bid/ask validation, source/receive freshness, event-time and availability-time cutoffs, and separate OPEN/PRE_MARKET/POST_MARKET/CLOSED/NO_SESSION states.
+- Corporate-action continuity is based only on an explicit positive adjustment factor and evidence reference supplied with each quote. The module does not infer split/dividend adjustments or fetch a market calendar. Raw share midpoint and adjusted midpoint remain separately visible; returns use adjusted midpoints only.
+- ETF currency and quote unit are retained (for example USD/share); ETF prices are never compared directly with XAUUSD USD/oz and cannot contribute to the existing CFD/spot agreement feature.
+- Synthetic tests cover open/pre/post/closed sessions, stale/out-of-session handling, split-factor continuity, causal cutoffs, rights and overlapping calendar rejection.
+- Code/test commits: `e2ca64d5bf117fbafcab318ebe21a77619423d43` and `22e796edb5c5e7d31f8b909b48b0538ee95a28d3`. Exact-head CI run #706: https://github.com/Iamgetty/XAMI/actions/runs/48904492258 (pending at documentation time).
+- This is a standalone diagnostic foundation, not yet connected to the persistent archive, a licensed ETF data adapter, a trusted exchange calendar, macro event ingestion or decision scoring. Real corporate-action factors and calendar metadata require evidence-backed sources. Stage 1 remains open.
