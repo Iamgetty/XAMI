@@ -279,7 +279,7 @@ class CrossMarketEventStore:
 
     def iter_events_in_source_window(
         self, provider: str, feed_id: str, *, start: datetime, end: datetime,
-        batch_size: int = 1_000,
+        max_event_id: int | None = None, batch_size: int = 1_000,
     ):
         """Read a bounded source-time window in append order.
 
@@ -291,15 +291,27 @@ class CrossMarketEventStore:
         end_iso = _utc_iso(end, "end")
         if start_iso > end_iso:
             raise ValueError("start must not be after end")
+        if max_event_id is not None and (
+            isinstance(max_event_id, bool) or not isinstance(max_event_id, int) or max_event_id < 0
+        ):
+            raise ValueError("max_event_id must be a non-negative integer when supplied")
         if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
         db = self._connect()
         try:
-            cursor = db.execute("""
-                SELECT * FROM cross_market_raw_events
-                WHERE provider=? AND feed_id=? AND source_timestamp>=? AND source_timestamp<=?
-                ORDER BY event_id ASC
-            """, (provider, feed_id, start_iso, end_iso))
+            if max_event_id is None:
+                cursor = db.execute("""
+                    SELECT * FROM cross_market_raw_events
+                    WHERE provider=? AND feed_id=? AND source_timestamp>=? AND source_timestamp<=?
+                    ORDER BY event_id ASC
+                """, (provider, feed_id, start_iso, end_iso))
+            else:
+                cursor = db.execute("""
+                    SELECT * FROM cross_market_raw_events
+                    WHERE provider=? AND feed_id=? AND source_timestamp>=? AND source_timestamp<=?
+                      AND event_id<=?
+                    ORDER BY event_id ASC
+                """, (provider, feed_id, start_iso, end_iso, max_event_id))
             while rows := cursor.fetchmany(batch_size):
                 for row in rows:
                     yield self._decode(row)
