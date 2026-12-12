@@ -323,3 +323,26 @@ def test_replay_scan_limit_includes_future_and_late_archived_rows(tmp_path):
             availability_time=T0 + timedelta(seconds=2),
             max_observations_per_stream=1,
         )
+
+
+def test_replay_excludes_events_appended_after_its_captured_watermark(tmp_path, monkeypatch):
+    store = CrossMarketEventStore(tmp_path / "replay-snapshot.sqlite")
+    original_iter = store.iter_events_in_source_window
+    appended = []
+
+    def append_during_read(provider, feed_id, **kwargs):
+        if not appended:
+            appended.append(add(store, obs(2, 2.1, price="2002.00"), b"after-snapshot"))
+        return original_iter(provider, feed_id, **kwargs)
+
+    monkeypatch.setattr(store, "iter_events_in_source_window", append_during_read)
+    result = CrossMarketArchiveReplayer(store).replay(
+        [ReplayStream("vendor-a", "gold")],
+        event_time=T0 + timedelta(seconds=3),
+        availability_time=T0 + timedelta(seconds=3),
+        max_source_age=timedelta(seconds=5),
+        max_receive_age=timedelta(seconds=5),
+    )
+    assert result.eligible_event_ids == ()
+    assert result.scanned_high_watermarks == ((ReplayStream("vendor-a", "gold"), 0),)
+    assert appended[0] > result.scanned_high_watermarks[0][1]
