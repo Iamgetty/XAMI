@@ -29,6 +29,7 @@ class FeedHealthSnapshot:
     age: timedelta | None
     last_delivery_latency: timedelta | None
     max_delivery_latency: timedelta | None
+    source_clock_aligned: bool
     out_of_order_events: int
     consecutive_recovery_events: int
     last_issue: str | None
@@ -64,6 +65,7 @@ class FeedHealthMonitor:
         stale_after: timedelta = timedelta(seconds=2),
         disconnect_after: timedelta = timedelta(seconds=10),
         max_delivery_latency: timedelta = timedelta(seconds=1),
+        source_clock_offset: timedelta | None = None,
         recovery_events: int = 3,
     ) -> None:
         if not isinstance(max_feeds, int) or isinstance(max_feeds, bool) or max_feeds < 1:
@@ -80,6 +82,9 @@ class FeedHealthMonitor:
         self.stale_after = stale_after
         self.disconnect_after = disconnect_after
         self.max_delivery_latency = max_delivery_latency
+        if source_clock_offset is not None and not isinstance(source_clock_offset, timedelta):
+            raise ValueError("source_clock_offset must be a timedelta or None")
+        self.source_clock_offset = source_clock_offset
         self.recovery_events = recovery_events
         self._feeds: dict[tuple[str, str], _FeedState] = {}
 
@@ -112,7 +117,13 @@ class FeedHealthMonitor:
         state = self._state(provider, feed_id)
         source = _utc(source_timestamp, "source_timestamp")
         received = _utc(received_at, "received_at")
-        latency = received - source
+        # source_clock_offset means (local receive clock - provider source clock).
+        # Without an independently established offset, source/receive deltas are
+        # not trustworthy delivery-latency measurements.
+        latency = (
+            received - (source + self.source_clock_offset)
+            if self.source_clock_offset is not None else None
+        )
         previous_received = state.last_received_at
         out_of_order = previous_received is not None and received < previous_received
         if out_of_order:
@@ -131,9 +142,9 @@ class FeedHealthMonitor:
             state.last_received_at = received
 
         issue = None
-        if latency < timedelta(0):
-            issue = "negative_delivery_latency_clock_skew"
-        elif latency > self.max_delivery_latency:
+        if latency is not None and latency < timedelta(0):
+            issue = "negative_delivery_latency_after_clock_alignment"
+        elif latency is not None and latency > self.max_delivery_latency:
             issue = "delivery_latency_exceeded"
         elif out_of_order:
             issue = "out_of_order_receive_timestamp"
@@ -197,6 +208,7 @@ class FeedHealthMonitor:
             age=age,
             last_delivery_latency=state.last_delivery_latency,
             max_delivery_latency=state.max_delivery_latency,
+            source_clock_aligned=self.source_clock_offset is not None,
             out_of_order_events=state.out_of_order_events,
             consecutive_recovery_events=state.consecutive_recovery_events,
             last_issue=state.last_issue,

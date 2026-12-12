@@ -24,6 +24,9 @@ def test_false_breakout_is_rejected_after_reclaim():
     results = [engine.update(t) for t in ticks([2000, 2001, 2002, 2001, 2003, 2002])]
     assert results[-2].breakout == "CANDIDATE_UP"
     assert results[-1].breakout == "REJECTED_UP"
+    # Rejection is a one-observation event, not a permanent strategy lockout.
+    next_result = engine.update(ticks([2000, 2001, 2002, 2001, 2003, 2002, 2002.5])[-1])
+    assert next_result.breakout == "NONE"
 
 
 def test_breakout_acceptance_requires_subsequent_ticks():
@@ -59,3 +62,23 @@ def test_offline_labels_use_future_horizon_and_are_provider_scoped():
     assert label.outcome == "UP"
     with pytest.raises(ValueError, match="future horizon"):
         label_future_outcome(data, 2, 3)
+
+
+def test_breakout_checkpoint_preserves_pending_confirmation():
+    original = CausalBehaviourEngine(window=5, min_observations=3, acceptance_ticks=3, breakout_buffer_bps=0)
+    for tick in ticks([2000, 2001, 2002, 2003]):
+        original.update(tick)
+    restored = CausalBehaviourEngine(window=5, min_observations=3, acceptance_ticks=3, breakout_buffer_bps=0)
+    restored.restore_checkpoint(original.checkpoint_state())
+    assert restored.checkpoint_state() == original.checkpoint_state()
+    next_tick = ticks([2000, 2001, 2002, 2003, 2004])[-1]
+    assert restored.update(next_tick) == original.update(next_tick)
+
+
+def test_behaviour_checkpoint_rejects_invalid_pending_breakout():
+    engine = CausalBehaviourEngine(window=5, min_observations=3, acceptance_ticks=2)
+    state = engine.checkpoint_state()
+    state["pending"] = {"side": "UP", "level": float("nan"), "count": 0}
+    state["last_breakout"] = "CANDIDATE_UP"
+    with pytest.raises(ValueError, match="pending breakout"):
+        CausalBehaviourEngine(window=5, min_observations=3, acceptance_ticks=2).restore_checkpoint(state)
