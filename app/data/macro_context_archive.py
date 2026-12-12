@@ -195,6 +195,14 @@ class MacroContextArchive:
         context = MacroDriverContext(max_streams=max_streams,
                                      max_observations_per_stream=max_observations_per_stream)
         with self._connect() as db:
+            count = db.execute("""
+                SELECT COUNT(*) FROM macro_context_events
+                WHERE event_type='driver' AND source_timestamp>=? AND source_timestamp<=?
+                  AND received_at<=?
+            """, (start_iso,event_iso,available_iso)).fetchone()[0]
+            capacity = max_streams * max_observations_per_stream
+            if count > capacity:
+                raise ValueError("macro driver replay window exceeds configured capacity")
             rows = db.execute("""
                 SELECT normalized_json FROM macro_context_events
                 WHERE event_type='driver' AND source_timestamp>=? AND source_timestamp<=?
