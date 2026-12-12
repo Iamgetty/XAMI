@@ -159,3 +159,6 @@ def test_real_sqlite_archives_replay_through_end_to_end_research_pipeline(tmp_pa
     assert len(result.features.futures) == 1
     assert result.features.diagnostic_only is True
     assert result.features.gold.event_time == T0 + timedelta(seconds=2)
+    assert result.features.volatility.diagnostic_only is True
+    assert len(result.features.volatility.streams) == 1
+    assert result.features.volatility.streams[0].status == "INSUFFICIENT_OBSERVATIONS"
