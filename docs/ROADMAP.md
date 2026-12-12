@@ -439,3 +439,12 @@ Not started. Production hardening, monitoring/backups/DR, security review, stage
 - Synthetic tests cover open/pre/post/closed sessions, stale/out-of-session handling, split-factor continuity, causal cutoffs, rights and overlapping calendar rejection.
 - Code/test commits: `e2ca64d5bf117fbafcab318ebe21a77619423d43` and `22e796edb5c5e7d31f8b909b48b0538ee95a28d3`. Exact code/test head `f515a0f4ad806842d85670f283e4ddb5c7951a82` passed GitHub Actions run #709: **562 passed, 1 existing Starlette/httpx deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48904558258. Documentation follow-up commits are separate from that tested code head.
 - This is a standalone diagnostic foundation, not yet connected to the persistent archive, a licensed ETF data adapter, a trusted exchange calendar, macro event ingestion or decision scoring. Real corporate-action factors and calendar metadata require evidence-backed sources. Stage 1 remains open.
+
+
+### Causal macro-calendar event windows (2026-12-12)
+
+- Added `app/intelligence/macro_event_context.py` with typed scheduled-event metadata, provider identity, region/category/importance, source rights evidence, scheduled timestamp and separate publication/receive timestamps.
+- Calendar entries are visible only when received by the replay availability time. A scheduled future event may be known in advance, but an event publication timestamp/value is hidden until its publication time is available. Event windows classify PRE_EVENT, RELEASE_WINDOW, POST_EVENT and CLEAR; this is timing context only, not a directional signal or automatic trade veto.
+- Added bounded-capacity, duplicate-ID, rights and causal-cutoff tests. No news-text ingestion, actual/forecast surprise scoring, macro provider adapter, or decision-engine connection is implied.
+- Code/test commits: `e313c54d224e12b875e6b2b2adc2214338fb7a31`, `c57cc5be1c6d424b690a947f9849edc69fe6889d`, and `b4abea0514ce4df6f7ad709dc44b643d43b089ec`. Exact-head CI run #714: https://github.com/Iamgetty/XAMI/actions/runs/48904782566 (pending at documentation time).
+- Stage 1 remains open pending evidence-backed calendar/data rights, real provider feeds, persistent replay integration and real-data validation.
