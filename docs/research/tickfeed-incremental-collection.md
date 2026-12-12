@@ -74,3 +74,11 @@ C:\Python313\python.exe -m app.data.tickfeed_preflight --sample-tick
 ```
 
 The sample flag makes one billable historical tick request (TickFeed charges per started 1,000 ticks; the one-tick sample is one unit). The key is never printed. Do not put the actual key in shell history on a shared machine; prefer a protected local environment/secret store. The adapter feed ID `tickfeed-rest-ticks` is XAMI's internal source identifier, while the provider instrument is `XAUUSD`.
+
+## HTTP authentication diagnostics
+
+The official developer guide distinguishes the common failure classes: HTTP 401 `unauthorized` (missing, wrong or revoked key), HTTP 402 `insufficient_balance`, and HTTP 403 `two_factor_required` or `account_inactive`. It also notes that the edge may reject generic default User-Agent values; XAMI's adapter and preflight send a descriptive XAMI User-Agent.
+
+The TickFeed adapter and preflight now expose only a small allowlisted provider error code alongside the HTTP status. They never print the response body, provider message, URL query, headers or API key. This makes a 401 diagnostically distinguishable from a 403 two-factor requirement without leaking credentials. If the authenticated usage/symbol endpoints and live-price endpoint succeed but historical ticks still return `401 unauthorized`, that is an endpoint-specific access failure to investigate with TickFeed's API status/support; it is not fixed by changing XAMI's supplier-approval record. No key should be pasted into chat or committed to source control.
+
+Official reference: https://tickfeed.pro/developer-guide
