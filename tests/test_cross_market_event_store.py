@@ -215,3 +215,25 @@ def test_retention_purge_is_idempotent_and_unexpired_events_remain_immutable(tmp
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             db.execute("DELETE FROM cross_market_raw_events WHERE event_id=?", (event_id,))
     assert store.verify_event(event_id)
+
+
+def test_source_window_can_be_pinned_to_a_snapshot_high_watermark(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "snapshot-window.sqlite")
+    first = store.append(observation(i=0), payload=b"first")
+    watermark = store.stream_high_watermark("vendor-a", "feed-a")
+    second = store.append(observation(i=1), payload=b"second")
+    rows = list(store.iter_events_in_source_window(
+        "vendor-a", "feed-a", start=T0, end=T0 + timedelta(minutes=1),
+        max_event_id=watermark,
+    ))
+    assert [row.event_id for row in rows] == [first]
+    assert second > watermark
+
+
+def test_source_window_rejects_invalid_snapshot_high_watermark(tmp_path):
+    store = CrossMarketEventStore(tmp_path / "snapshot-validation.sqlite")
+    with pytest.raises(ValueError, match="max_event_id"):
+        list(store.iter_events_in_source_window(
+            "vendor-a", "feed-a", start=T0, end=T0 + timedelta(minutes=1),
+            max_event_id=True,
+        ))
