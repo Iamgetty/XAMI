@@ -4,6 +4,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.data.mt5_runtime import MT5PollingRuntime, MT5RuntimeState
+from app.data.mt5_checkpoint import MT5CheckpointStore
+from tests.test_mt5_polling_bridge import make_bridge, quote, START
 
 UTC = timezone.utc
 T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
@@ -124,3 +126,31 @@ def test_constructor_requires_checkpoint_restore_support():
 
     with pytest.raises(TypeError, match="load_checkpoint"):
         MT5PollingRuntime(IncompleteBridge(), FakeStore())
+
+
+def test_runtime_sqlite_restart_resumes_collector_and_decision_engine_together(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "runtime-restart.sqlite")
+    first_bridge, _ = make_bridge([[
+        quote(1796904009100), quote(1796904009200), quote(1796904009300),
+    ]])
+    first_times = iter([START + timedelta(seconds=10), START + timedelta(seconds=10, milliseconds=1)])
+    first_runtime = MT5PollingRuntime(first_bridge, store, clock=lambda: next(first_times))
+    first = first_runtime.run_once()
+    assert len(first.decisions) == 3
+    assert store.load(feed_id=first_bridge.collector.source.feed_id, symbol="XAUUSD") is not None
+
+    resumed_bridge, resumed_collector = make_bridge([[
+        quote(1796904009100), quote(1796904009200), quote(1796904009300),
+        quote(1796904009400),
+    ]])
+    resumed_times = iter([START + timedelta(seconds=11), START + timedelta(seconds=11, milliseconds=1)])
+    resumed_runtime = MT5PollingRuntime(resumed_bridge, store, clock=lambda: next(resumed_times))
+    assert resumed_runtime.restore() is True
+    resumed = resumed_runtime.run_once()
+
+    assert len(resumed.decisions) == 1
+    assert resumed.decisions[0].observed_at == datetime(
+        2026, 12, 10, 12, 0, 9, 400000, tzinfo=UTC
+    )
+    assert resumed_collector.totals.successful_polls == 2
+    assert resumed_runtime.snapshot().successful_polls == 1
