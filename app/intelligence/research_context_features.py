@@ -7,7 +7,8 @@ cross-domain price arithmetic or trading action is produced here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Iterable, Mapping
 
 from app.intelligence.cross_market_features import (
     CrossMarketFeatureBuilder,
@@ -23,7 +24,7 @@ from app.intelligence.macro_event_context import (
     MacroEventCalendar,
     MacroEventSnapshot,
 )
-from app.intelligence.research_archive_bundle import ResearchArchiveSnapshot
+from app.intelligence.research_archive_bundle import (\n    ResearchArchiveBundle,\n    ResearchArchiveSnapshot,\n    ReplayStream,\n)
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,3 +157,50 @@ class ResearchContextFeatureBuilder:
             etfs=tuple(etfs),
             futures=tuple(futures),
         )
+
+
+@dataclass(frozen=True, slots=True)
+class ResearchContextRun:
+    """Result of one archive replay plus diagnostic feature composition."""
+
+    archive: ResearchArchiveSnapshot
+    features: ResearchContextFeatures
+    diagnostic_only: bool = True
+
+
+class ResearchContextPipeline:
+    """Run the unified causal archive replay and feature composition together.
+
+    This orchestration layer remains read-only. It has no provider polling,
+    archive mutation, signal generation, model promotion or order execution.
+    """
+
+    def __init__(
+        self,
+        *,
+        archive_bundle: ResearchArchiveBundle,
+        feature_builder: ResearchContextFeatureBuilder | None = None,
+    ) -> None:
+        self.archive_bundle = archive_bundle
+        self.feature_builder = feature_builder or ResearchContextFeatureBuilder()
+
+    def run(
+        self,
+        streams: Iterable[ReplayStream],
+        *,
+        event_time: datetime,
+        availability_time: datetime,
+        replay_options: Mapping[str, object] | None = None,
+        feature_options: Mapping[str, object] | None = None,
+    ) -> ResearchContextRun:
+        archive = self.archive_bundle.replay(
+            streams,
+            event_time=event_time,
+            availability_time=availability_time,
+            **dict(replay_options or {}),
+        )
+        features = self.feature_builder.build(
+            archive,
+            **dict(feature_options or {}),
+        )
+        return ResearchContextRun(archive=archive, features=features)
