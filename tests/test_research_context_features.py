@@ -4,7 +4,7 @@ import pytest
 from app.intelligence.macro_driver_context import MacroDriverContext
 from app.intelligence.macro_event_context import MacroEventCalendar
 from app.intelligence.research_archive_bundle import ResearchArchiveSnapshot
-from app.intelligence.research_context_features import ResearchContextFeatureBuilder
+from app.intelligence.research_context_features import (\n    ResearchContextFeatureBuilder,\n    ResearchContextPipeline,\n)
 
 
 class GoldBuilder:
@@ -94,3 +94,47 @@ def test_etf_streams_keep_their_own_exchange_session_identity():
 
     assert {item.session_id for item in result.etfs} == {"NYSE-A", "NYSE-B"}
     assert all(item.quote_status == "READY" for item in result.etfs)
+
+
+def test_pipeline_runs_archive_replay_then_feature_builder_at_one_cutoff():
+    archive = make_archive()
+
+    class Bundle:
+        def __init__(self):
+            self.kwargs = None
+
+        def replay(self, streams, **kwargs):
+            self.kwargs = (tuple(streams), kwargs)
+            return archive
+
+    class Builder:
+        def __init__(self):
+            self.received = None
+
+        def build(self, value, **kwargs):
+            self.received = (value, kwargs)
+            return "diagnostic-features"
+
+    bundle = Bundle()
+    builder = Builder()
+    pipeline = ResearchContextPipeline(archive_bundle=bundle, feature_builder=builder)
+    result = pipeline.run(
+        ("gold-stream",),
+        event_time=archive.event_time,
+        availability_time=archive.availability_time,
+        replay_options={"max_etf_rows": 25},
+        feature_options={"max_etf_streams": 3},
+    )
+
+    assert bundle.kwargs == (
+        ("gold-stream",),
+        {
+            "event_time": archive.event_time,
+            "availability_time": archive.availability_time,
+            "max_etf_rows": 25,
+        },
+    )
+    assert builder.received == (archive, {"max_etf_streams": 3})
+    assert result.archive is archive
+    assert result.features == "diagnostic-features"
+    assert result.diagnostic_only is True
