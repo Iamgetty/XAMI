@@ -1,0 +1,163 @@
+"""Build one causal, diagnostic feature view from the unified research archive.
+
+The builder composes existing domain-specific feature engines. ETF share prices,
+futures contracts, macro drivers and XAUUSD remain separate typed domains; no
+cross-domain price arithmetic or trading action is produced here.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import timedelta
+
+from app.intelligence.cross_market_features import (
+    CrossMarketFeatureBuilder,
+    CrossMarketFeatureSnapshot,
+)
+from app.intelligence.etf_sessions import ETFSessions, ETFSessionSnapshot
+from app.intelligence.gold_futures_curve import (
+    GoldFuturesCurve,
+    GoldFuturesCurveSnapshot,
+)
+from app.intelligence.macro_event_context import (
+    MacroEventCalendar,
+    MacroEventSnapshot,
+)
+from app.intelligence.research_archive_bundle import ResearchArchiveSnapshot
+
+
+@dataclass(frozen=True, slots=True)
+class ResearchContextFeatures:
+    """One causal feature result; all sub-features remain diagnostic-only."""
+
+    gold: CrossMarketFeatureSnapshot
+    macro_drivers: object
+    macro_calendar: MacroEventSnapshot
+    etfs: tuple[ETFSessionSnapshot, ...]
+    futures: tuple[GoldFuturesCurveSnapshot, ...]
+    diagnostic_only: bool = True
+
+
+class ResearchContextFeatureBuilder:
+    """Compose domain feature engines at the bundle's shared decision cutoffs."""
+
+    VERSION = "research-context-v1"
+
+    def __init__(
+        self,
+        *,
+        gold_builder: CrossMarketFeatureBuilder | None = None,
+        macro_calendar: MacroEventCalendar | None = None,
+        etf_max_quote_age_seconds: float = 120.0,
+        futures_roll_window: timedelta = timedelta(days=10),
+        futures_max_quote_age: timedelta = timedelta(seconds=5),
+        futures_max_pair_skew: timedelta = timedelta(seconds=2),
+    ) -> None:
+        self.gold_builder = gold_builder or CrossMarketFeatureBuilder()
+        self.macro_calendar = macro_calendar or MacroEventCalendar()
+        self.etf_max_quote_age_seconds = etf_max_quote_age_seconds
+        self.futures_roll_window = futures_roll_window
+        self.futures_max_quote_age = futures_max_quote_age
+        self.futures_max_pair_skew = futures_max_pair_skew
+
+    def build(
+        self,
+        archive: ResearchArchiveSnapshot,
+        *,
+        macro_lookback: timedelta = timedelta(minutes=15),
+        macro_max_source_age: timedelta = timedelta(minutes=5),
+        macro_max_receive_age: timedelta = timedelta(minutes=5),
+        macro_min_observations: int = 2,
+        etf_lookback_seconds: float = 86_400.0,
+        max_etf_streams: int = 64,
+        max_futures_markets: int = 32,
+        max_gold_window_start_lag_seconds: float = 2.0,
+        max_gold_end_skew_seconds: float = 1.0,
+    ) -> ResearchContextFeatures:
+        if not isinstance(archive, ResearchArchiveSnapshot):
+            raise TypeError("archive must be a ResearchArchiveSnapshot")
+        for name, value in (("max_etf_streams", max_etf_streams),
+                            ("max_futures_markets", max_futures_markets)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+
+        event_time = archive.event_time
+        availability_time = archive.availability_time
+        gold = self.gold_builder.build(
+            archive.gold,
+            max_window_start_lag_seconds=max_gold_window_start_lag_seconds,
+            max_end_skew_seconds=max_gold_end_skew_seconds,
+        )
+        macro = archive.macro_drivers.snapshot(
+            event_time=event_time,
+            availability_time=availability_time,
+            lookback=macro_lookback,
+            max_source_age=macro_max_source_age,
+            max_receive_age=macro_max_receive_age,
+            min_observations=macro_min_observations,
+        )
+        calendar = self.macro_calendar.snapshot(
+            archive.macro_calendar_events,
+            event_time=event_time,
+            availability_time=availability_time,
+        )
+
+        etf_groups = {}
+        for quote in archive.etf_quotes:
+            key = (quote.provider, quote.feed_id, quote.instrument)
+            etf_groups.setdefault(key, []).append(quote)
+        if len(etf_groups) > max_etf_streams:
+            raise ValueError("ETF feature stream count exceeds configured capacity")
+        etfs = []
+        for key, quotes in sorted(etf_groups.items()):
+            quote_sessions = tuple(
+                session for session in archive.etf_sessions
+                if any(session.session_id == getattr(quote, "session_id", None)
+                       for quote in quotes)
+            )
+            # Archive quotes do not duplicate session IDs on the quote object;
+            # select sessions that cover at least one quote in this exact stream.
+            if not quote_sessions:
+                quote_sessions = tuple(
+                    session for session in archive.etf_sessions
+                    if any(session.opens_at <= quote.source_timestamp < session.closes_at
+                           for quote in quotes)
+                )
+            etfs.append(ETFSessions(
+                max_quote_age_seconds=self.etf_max_quote_age_seconds
+            ).snapshot(
+                quotes, quote_sessions,
+                event_time=event_time,
+                availability_time=availability_time,
+                lookback_seconds=etf_lookback_seconds,
+            ))
+
+        futures_groups = {}
+        for quote in archive.futures_quotes:
+            futures_groups.setdefault((quote.provider, quote.instrument), []).append(quote)
+        if len(futures_groups) > max_futures_markets:
+            raise ValueError("futures market count exceeds configured capacity")
+        futures = []
+        for (provider, instrument), quotes in sorted(futures_groups.items()):
+            contracts = tuple(
+                contract for contract in archive.futures_contracts
+                if contract.provider == provider and contract.instrument == instrument
+            )
+            if not contracts:
+                raise ValueError("futures quotes have no matching provider/instrument contracts")
+            curve = GoldFuturesCurve(
+                contracts,
+                roll_window=self.futures_roll_window,
+                max_quote_age=self.futures_max_quote_age,
+                max_pair_skew=self.futures_max_pair_skew,
+            )
+            futures.append(curve.snapshot(
+                quotes, event_time=event_time, availability_time=availability_time
+            ))
+
+        return ResearchContextFeatures(
+            gold=gold,
+            macro_drivers=macro,
+            macro_calendar=calendar,
+            etfs=tuple(etfs),
+            futures=tuple(futures),
+        )
