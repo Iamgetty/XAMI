@@ -148,3 +148,26 @@ def test_roll_window_uses_first_notice_and_never_pairs_across_providers():
     )
     assert result.contracts[0].roll_window_active is True
     assert result.suggested_roll_pair is None
+
+
+
+def test_same_contract_expiries_are_allowed_across_independent_providers():
+    contracts = [
+        contract("2027-02", 30, 28, provider="feed-a"),
+        contract("2027-04", 90, 80, provider="feed-a"),
+        contract("2027-02", 30, 28, provider="feed-b"),
+        contract("2027-04", 90, 80, provider="feed-b"),
+    ]
+    curve = GoldFuturesCurve(contracts)
+    assert len(curve.contracts) == 4
+    result = curve.snapshot(
+        [quote("2027-02", "2000", provider="feed-a"),
+         quote("2027-04", "2010", provider="feed-a"),
+         quote("2027-02", "2001", provider="feed-b"),
+         quote("2027-04", "2011", provider="feed-b")],
+        event_time=T0, availability_time=T0 + timedelta(seconds=1),
+    )
+    ready = [spread for spread in result.calendar_spreads if spread.status == "READY"]
+    incomparable = [spread for spread in result.calendar_spreads if spread.status == "NOT_COMPARABLE"]
+    assert len(ready) == 2
+    assert len(incomparable) == 4
