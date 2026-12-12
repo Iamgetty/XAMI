@@ -131,3 +131,20 @@ def test_duplicate_contract_metadata_is_rejected_and_input_order_is_normalized()
         GoldFuturesCurve([contract("2027-02", 30, 20), contract("2027-02", 40, 30)])
     with pytest.raises(ValueError, match="strictly increasing"):
         GoldFuturesCurve([contract("2027-02", 90, 80), contract("2027-04", 30, 20)])
+
+
+
+def test_roll_window_uses_first_notice_and_never_pairs_across_providers():
+    contracts = [
+        contract("2027-02", 30, 28, provider="feed-a"),
+        contract("2027-04", 90, 80, provider="feed-b"),
+    ]
+    curve = GoldFuturesCurve(contracts, roll_window=timedelta(days=5))
+    event = T0 + timedelta(days=25)
+    result = curve.snapshot(
+        [quote("2027-02", "2000", days=25, provider="feed-a"),
+         quote("2027-04", "2010", days=25, provider="feed-b")],
+        event_time=event, availability_time=event + timedelta(seconds=1),
+    )
+    assert result.contracts[0].roll_window_active is True
+    assert result.suggested_roll_pair is None
