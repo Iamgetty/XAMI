@@ -697,3 +697,13 @@ Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is 
 - Added a regression test where two feeds end two seconds before the decision, are mutually aligned, but exceed a one-second decision-anchored tolerance. They now produce `WINDOWS_NOT_ALIGNED` and contribute zero independent providers.
 - Exact code/test head: `10f6013ca4007e53d9100dc68d6ed90deb0a283f`. GitHub Actions XAMI CI run #689 passed: **539 passed, 1 existing Starlette/httpx deprecation warning**. Run: https://github.com/Iamgetty/XAMI/actions/runs/48902621846.
 - This remains shadow-only and does not change BUY/SELL/NO_TRADE actions. No real provider data or live routing was used; Stage 1 external acceptance gates remain open.
+
+
+### Typed macro-driver context foundation (2026-12-12)
+
+- Added `app/intelligence/macro_driver_context.py` with a separate typed model for DXY, US 10-year nominal yield, US 10-year real yield and silver. It does not coerce these instruments into `GoldMarketObservation` or compare unlike absolute price levels.
+- Driver streams preserve provider/feed/instrument identity, explicit units, source and receive timestamps, rights evidence, bounded per-stream history and strict source chronology. Snapshots apply independent event-time and availability-time cutoffs, freshness checks and warm-up requirements.
+- DXY and silver changes are expressed as percentage changes; nominal and real yield changes are expressed in basis points. The feature snapshot is diagnostic-only; it is not connected to BUY/SELL/NO_TRADE and has no archive/provider adapter yet.
+- Added synthetic tests for unit correctness, yield-vs-price change semantics, future/late-arrival exclusion, stale-data handling, rights rejection and bounded chronological streams.
+- Code/test commits: `625e3dced3a65dd33776607c3d421f7ac87de227` and `63174dbffcefaa40108de4edf1102f81f3a2211e`. Exact-head CI run #693: https://github.com/Iamgetty/XAMI/actions/runs/48903546217 (pending at documentation time).
+- This is a typed feature foundation only. It does not implement a macro-event/news feed, economic-calendar surprise normalization, futures curve/roll analytics, ETF exchange-session features, or real-data validation. Stage 1 remains open; no real supplier ingestion, deployment or live trading occurred.
