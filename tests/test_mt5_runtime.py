@@ -22,6 +22,7 @@ class FakeBridge:
         self.fail = fail
         self.continuity_break = continuity_break
         self.saved = 0
+        self.restored = 0
         self.last_processed_timestamp = T0
 
     def poll_once(self, *, end):
@@ -34,6 +35,10 @@ class FakeBridge:
 
     def save_checkpoint(self, store):
         self.saved += 1
+
+    def load_checkpoint(self, store):
+        self.restored += 1
+        return True
 
 
 def test_successful_poll_commits_checkpoint_and_updates_health():
@@ -96,3 +101,26 @@ def test_runtime_rejects_naive_clock_before_polling():
     )
     with pytest.raises(ValueError, match="timezone-aware"):
         runtime.run_once()
+
+
+def test_start_restores_checkpoint_before_background_polling():
+    bridge, store = FakeBridge(), FakeStore()
+    runtime = MT5PollingRuntime(bridge, store, poll_interval_seconds=60)
+    snapshot = runtime.start()
+    try:
+        assert bridge.restored == 1
+        assert snapshot.thread_alive
+    finally:
+        assert runtime.stop(timeout=2)
+
+
+def test_constructor_requires_checkpoint_restore_support():
+    class IncompleteBridge:
+        def poll_once(self, *, end):
+            pass
+
+        def save_checkpoint(self, store):
+            pass
+
+    with pytest.raises(TypeError, match="load_checkpoint"):
+        MT5PollingRuntime(IncompleteBridge(), FakeStore())
