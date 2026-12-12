@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable
 
@@ -189,7 +189,6 @@ class MacroContextArchive:
         availability_time = availability_time.astimezone(timezone.utc)
         if availability_time < event_time:
             raise ValueError("availability_time cannot precede event_time")
-        from datetime import timedelta
         if not isinstance(lookback, timedelta) or lookback <= timedelta(0):
             raise ValueError("lookback must be a positive timedelta")
         start_iso = _iso(event_time - lookback, "lookback_start")
