@@ -26,7 +26,7 @@ def test_upcoming_release_and_post_event_windows_are_classified():
         post_event_window=timedelta(minutes=15),
     )
     result = calendar.snapshot(
-        [event("upcoming", 600), event("imminent", 60), event("released", -30)],
+        [event("upcoming", 600), event("imminent", 60), event("released", -180)],
         event_time=T0, availability_time=T0 + timedelta(seconds=1),
     )
     phases = {item.event_id: item.phase for item in result.events}
