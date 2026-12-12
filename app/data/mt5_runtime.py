@@ -12,10 +12,6 @@ from enum import Enum
 from threading import Event, Lock, Thread
 from typing import Callable
 
-from app.data.mt5_checkpoint import MT5CheckpointStore
-from app.intelligence.mt5_polling_bridge import MT5PollingIntelligenceBridge
-
-
 class MT5RuntimeState(str, Enum):
     STOPPED = "STOPPED"
     STARTING = "STARTING"
@@ -52,10 +48,10 @@ class MT5PollingRuntime:
         max_backoff_seconds: float = 30.0,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
-        if not isinstance(bridge, MT5PollingIntelligenceBridge):
-            raise TypeError("bridge must be an MT5PollingIntelligenceBridge")
-        if not isinstance(checkpoint_store, MT5CheckpointStore):
-            raise TypeError("checkpoint_store must be an MT5CheckpointStore")
+        if not callable(getattr(bridge, "poll_once", None)) or not callable(getattr(bridge, "save_checkpoint", None)):
+            raise TypeError("bridge must provide poll_once and save_checkpoint")
+        if not callable(getattr(checkpoint_store, "save", None)):
+            raise TypeError("checkpoint_store must provide durable save")
         for value, name in (
             (poll_interval_seconds, "poll_interval_seconds"),
             (base_backoff_seconds, "base_backoff_seconds"),
