@@ -63,8 +63,7 @@ def test_driver_reconstruction_excludes_future_and_late_events(tmp_path):
     context = store.load_driver_context(
         event_time=T0 + timedelta(seconds=10),
         availability_time=T0 + timedelta(seconds=11),
-        lookback=timedelta(seconds=30), max_source_age=timedelta(minutes=1),
-        max_receive_age=timedelta(minutes=1),
+        lookback=timedelta(seconds=30),
     )
     snap = context.snapshot(event_time=T0 + timedelta(seconds=10),
                             availability_time=T0 + timedelta(seconds=11),
