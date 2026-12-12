@@ -4,7 +4,10 @@ import pytest
 from app.intelligence.macro_driver_context import MacroDriverContext
 from app.intelligence.macro_event_context import MacroEventCalendar
 from app.intelligence.research_archive_bundle import ResearchArchiveSnapshot
-from app.intelligence.research_context_features import (\n    ResearchContextFeatureBuilder,\n    ResearchContextPipeline,\n)
+from app.intelligence.research_context_features import (
+    ResearchContextFeatureBuilder,
+    ResearchContextPipeline,
+)
 
 
 class GoldBuilder:
