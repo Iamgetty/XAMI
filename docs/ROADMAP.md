@@ -584,3 +584,12 @@ This closes the code-side supervised-runtime and restart-wiring gap for the MT5 
 TickFeed's durable REST collector, rights-gated archive pipeline and supervised runtime are implemented. Its historical tick endpoint has previously returned HTTP 401 while the live-price endpoint was accessible. This is an endpoint credential/access qualification issue, not an outstanding supplier-approval request. No real TickFeed historical sample has yet been archived; do not mark the independent-secondary-source exit gate complete until the endpoint returns a valid sample and archive/replay succeeds.
 
 **Stage 1 status: engineering implementation is progressing; acceptance is not yet complete.** Remaining blockers are real authenticated Exness terminal qualification and successful TickFeed historical-tick access/ingestion. No live orders, merge or deployment are authorized by this update.
+
+
+### MT5 runtime restart integration and lifecycle serialization (2026-12-12)
+
+- Added an end-to-end SQLite integration test that runs the supervised MT5 runtime against the real polling bridge and checkpoint store, constructs a fresh bridge/runtime, restores the paired collector and decision-engine state, and confirms the next overlapping history poll emits only the genuinely new quote as a decision.
+- Serialized MT5 runtime restore/start/stop lifecycle transitions. Concurrent start callers can no longer race to restore the same non-empty bridge checkpoint into a shared runtime.
+- Added a deterministic concurrent-start regression test.
+- Exact-head GitHub Actions run #798 passed: **626 passed, 1 existing Starlette/httpx deprecation warning**. Exact head: `ad399f63dea612312a84781f0b0587ea6358d550`. Run: https://github.com/Iamgetty/XAMI/actions/runs/48993633989.
+- This validates the local SQLite restart and worker lifecycle mechanics using synthetic MT5 observations. It does not replace the authenticated Exness terminal continuity/contract qualification or TickFeed historical endpoint access and real sample ingestion gates listed above.
