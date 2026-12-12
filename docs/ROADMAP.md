@@ -484,3 +484,12 @@ This checkpoint supersedes older progress notes above where implementation statu
 5. Run feature ablation and untouched chronological out-of-sample evaluation on approved real data. Synthetic CI cannot establish predictive value or a trading edge.
 
 **Stage 1 remains open until these gates pass.** The code foundation is materially advanced, but it is not safe or accurate to mark the stage complete while there is no rights-cleared real supplier sample and no real Exness continuity qualification. Stage 2 autonomous execution, persistent outcome learning, model promotion, demo soak and live trading are not part of this closeout and remain disabled.
+
+
+### Persistent macro-context archive integration (2026-12-12)
+
+- Added `app/data/macro_context_archive.py`, a separate SQLite archive for typed macro-driver observations and scheduled macro-calendar events. It deliberately does not coerce these records into the bid/ask gold-quote schema.
+- Stores normalized typed metadata and original source bytes with SHA-256 verification, rights evidence, provider/feed/instrument identity, source and receive timestamps, idempotent source identity, append-only protection and audited retention expiry purge.
+- Driver replay reconstructs bounded `MacroDriverContext` from a source-time lookback window, applying the availability-time cutoff before context construction. It rejects oversized windows rather than silently truncating and rejects naive timestamps. Calendar replay loads only events received by the requested availability time; publication visibility remains governed by `MacroEventCalendar.snapshot`.
+- Added restart, causal future/late exclusion, publication cutoff, idempotency/conflict, rights, payload, retention, bounded-capacity and timezone-validation tests.
+- This closes the **persistence/replay foundation** for typed macro drivers and calendar events only. It does not connect a real calendar or DXY/yield/silver provider, establish supplier rights, produce surprise scores, or feed trade decisions. No live data was ingested.
