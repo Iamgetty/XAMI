@@ -544,3 +544,12 @@ The user confirmed on 2026-12-11 that supplier approval had already been obtaine
 - Added orchestration tests verifying call order, shared cutoffs, option forwarding and diagnostic-only status.
 - Exact-head GitHub Actions run #759 passed on commit `07711cd837fb9d0d32c5e160f679e1f383c082d4`: https://github.com/Iamgetty/XAMI/actions/runs/48983859466.
 - This pipeline is callable engineering infrastructure only. It does not start provider collectors, supply real data, write to archives, feed the trading decision engine, or place orders. Stage 1 real-data acceptance gates remain open.
+
+
+### TickFeed endpoint diagnostics and worker shutdown hardening (2026-12-12)
+
+- Updated the TickFeed REST adapter and credential preflight to expose only an allowlisted provider error code with the HTTP status (for example `401 unauthorized`, `402 insufficient_balance`, or `403 two_factor_required`). The response body, provider message, URL, headers and credentials remain suppressed. This makes the previously observed ticks-endpoint HTTP 401 more actionable without leaking secrets or reopening supplier approvals.
+- XAMI sends a descriptive User-Agent; the official TickFeed developer guide warns that generic default urllib User-Agent values may be rejected. The published guide classifies 401 as missing/wrong/revoked key, 402 as insufficient balance, and 403 as account/two-factor status. If usage and price endpoints succeed while historical ticks still return 401, treat it as an endpoint-specific access issue to diagnose from the sanitized provider code—not as a missing supplier approval.
+- Fixed a shutdown race in `SupervisedQuoteWorker`: a `stop(drain=False)` request arriving while the worker waits is now checked before the worker starts another processing batch. Replaced a timing-dependent test with a gated deterministic regression test.
+- Exact current branch head `c6cdf863cf5f42c97212f0ae1471101ffc9e0f42` passed GitHub Actions run #770: **604 passed, 1 existing dependency deprecation warning**: https://github.com/Iamgetty/XAMI/actions/runs/48984241217.
+- No TickFeed request was made by these code changes, no real data was ingested, and no order route, deployment or PR merge was enabled.
