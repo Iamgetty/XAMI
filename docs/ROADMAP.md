@@ -2,7 +2,7 @@
 
 **Canonical product outcome:** XAMI is an autonomous XAUUSD trading system. It continuously observes and learns from a rights-cleared, instrument-aware gold-market intelligence universe, independently decides BUY / SELL / NO_TRADE for XAUUSD, and—only after explicit live authorization—executes and manages positions through the user's Exness MT5 account. XAUUSD is the initial and only execution instrument. The user's broker symbol is `XAUUSDm`; internal instrument identity is `XAUUSD`.
 
-This roadmap is the single delivery sequence. Work is delivered in batches with a concrete artifact, tests and an exit gate. A batch is not complete merely because code exists: its acceptance criteria must pass. Provider permissions, real account checks and live activation are explicit external gates, not assumed engineering tasks.
+This roadmap is the single delivery sequence. Work is delivered in batches with a concrete artifact, tests and an exit gate. A batch is not complete merely because code exists: its acceptance criteria must pass. Supplier approval for Exness and TickFeed has already been confirmed by the user; TickFeed indefinite retention has also been confirmed. Do not reopen those approvals as outstanding tasks. Technical feed qualification, authorized endpoint access, actual ingestion, account checks and live activation remain separate gates.
 
 ## Current baseline (verified 2026-12-11)
 
@@ -16,7 +16,7 @@ Implemented foundations:
 - PR #40 exact head `6cb7e7aa551a9699d4214a68f952abc15c7e4942`; latest verified CI run #530: 425 passed, one existing Starlette/httpx deprecation warning.
 
 Not yet delivered or proven:
-- A real, rights-approved multi-market data source connected to XAMI.
+- A real, approved supplier feed successfully connected to XAMI (supplier approval is already confirmed; technical ingestion remains to be completed).
 - Archive-to-context replay/synchronization and cross-market features connected to the XAUUSD decision engine.
 - Persistent live cross-market state/outcome learning and governed candidate-model refresh/promotion.
 - Empirical edge and robustness on approved real data, including untouched holdout.
@@ -50,10 +50,10 @@ Deliver:
 
 Exit gate:
 - Repeatable collection/restart tests pass and a real terminal sample is inspected.
-- Data quality and Exness data-retention/model-development rights are documented in writing or the permitted-use boundary is explicitly limited.
+- Supplier approval for Exness is already recorded as user-confirmed. Complete authenticated terminal continuity/history qualification and document the applicable permitted-use boundary; do not ask the user to obtain supplier approval again.
 - A short diagnostic is not called lossless capture or proof of millisecond cadence.
 
-External dependency: user must have access to the authenticated Exness MT5 desktop terminal for the real terminal check; never request passwords or one-time codes in chat.
+External dependency: authenticated Exness MT5 desktop access is needed for the real terminal continuity/history check; never request passwords or one-time codes in chat. This is a technical qualification dependency, not a pending supplier-approval request.
 
 ### Batch 2 — Multi-market archive replay and causal synchronization
 
@@ -79,7 +79,7 @@ Exit gate:
 
 Delivery order:
 1. Exness XAUUSDm as the execution quote and first reference stream, within confirmed data-use rights.
-2. One independent provider-specific XAUUSD/spot-OTC or CFD source, selected only after written approval for retention, research, model training, derived features, backtesting, cloud processing and the intended deployment.
+2. TickFeed is already user-approved as an independent XAUUSD data supplier; user-confirmed retention is indefinite. Its `/v1/price/XAUUSD` and `/v1/ticks/XAUUSD` routes remain subject to endpoint-level technical access and schema/quality qualification, not a new supplier-approval request.
 3. Additional CFD/spot sources only when they add independent, documented coverage.
 4. COMEX GC/MGC futures with exact contract month, expiry and roll metadata.
 5. Gold ETFs (e.g. GLD/IAU) with exchange session, currency and corporate-action/calendar context.
@@ -92,7 +92,7 @@ Deliver:
 - A source registry with rights status, approved purposes, retention limit, geography, user/display constraints and review date.
 
 Exit gate:
-- No adapter is enabled for persistent research/training until written rights and an authorized sample are reviewed.
+- Do not reopen the already-confirmed Exness/TickFeed supplier approvals or TickFeed indefinite-retention decision. Enable the relevant exact feed/purpose only within the user's confirmed permission and the provider's applicable published terms; verify endpoint access, data integrity and the authorized sample technically.
 - At least one independent secondary source passes schema, timestamp, gap, duplicate, correction and freshness checks.
 - If a provider cannot grant the required rights, it is rejected; no silent substitution or scraping.
 
@@ -503,3 +503,13 @@ This checkpoint supersedes older progress notes above where implementation statu
 - Both replay paths apply independent source-time and availability-time cutoffs, preserve rights metadata, enforce bounded result capacity, support restart reconstruction, verify original-payload SHA-256, reject conflicting duplicate identities, and support append-only retention purge with an audit log.
 - Tests cover restart, causal exclusion of future and late arrivals, share/contract unit preservation, session/contract metadata, duplicate conflicts, rights, payload integrity, retention and replay capacity.
 - This is a persistence/replay foundation only. It does not add licensed live ETF/futures providers, prove exchange calendar correctness, feed these features into trade decisions, or establish predictive value. No live supplier data was ingested.
+
+
+### Supplier approval status correction (2026-12-12)
+
+The user confirmed on 2026-12-11 that supplier approval had already been obtained for **Exness and TickFeed**. The user separately confirmed **TickFeed retention is approved indefinitely**. These are accepted project decisions and must not be repeated as open permission-acquisition gates.
+
+- Exness remains the primary XAUUSDm broker/initial execution route; its authenticated MT5 continuity, history, restart and contract/session qualification are technical gates.
+- TickFeed remains an approved independent gold-market data supplier. The known routes are `GET /v1/price/XAUUSD` and `GET /v1/ticks/XAUUSD`. Its indefinite retention approval is recorded. The previously observed HTTP 401 from the ticks route and the absence of a verified ingestion sample are technical access/qualification issues, not evidence that supplier approval is missing.
+- Supplier approval does not itself prove every endpoint is currently reachable or that every possible downstream use (for example raw redistribution) is permitted. Respect the applicable provider terms and the user's approved scope; do not invent broader rights.
+- Remaining work is to complete the feed adapters, authenticate through the configured secure credential path, resolve the endpoint-specific access behaviour, obtain and validate real samples, and qualify timestamps/gaps/duplicates/freshness. Do not ask the user to seek the same supplier approvals again.
