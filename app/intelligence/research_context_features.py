@@ -18,6 +18,7 @@ from app.intelligence.gold_futures_curve import (
     GoldFuturesCurve,
     GoldFuturesCurveSnapshot,
 )
+from app.intelligence.macro_driver_context import MacroDriverSnapshot
 from app.intelligence.macro_event_context import (
     MacroEventCalendar,
     MacroEventSnapshot,
