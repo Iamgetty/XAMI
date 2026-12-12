@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from threading import Event, Lock, Thread
+from threading import Event, Lock, RLock, Thread
 from typing import Callable
 
 class MT5RuntimeState(str, Enum):
@@ -73,6 +73,8 @@ class MT5PollingRuntime:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         self._stop = Event()
         self._lock = Lock()
+        # Serialize restore/start/stop transitions across concurrent callers.
+        self._lifecycle_lock = RLock()
         self._cycle_lock = Lock()
         self._thread: Thread | None = None
         self._state = MT5RuntimeState.STOPPED
@@ -88,7 +90,7 @@ class MT5PollingRuntime:
 
     def restore(self) -> bool:
         """Restore paired collector/engine state before starting the worker."""
-        with self._lock:
+        with self._lifecycle_lock, self._lock:
             if self._thread is not None and self._thread.is_alive():
                 raise RuntimeError("cannot restore while the runtime is active")
             restored = self.bridge.load_checkpoint(self.checkpoint_store)
@@ -98,37 +100,40 @@ class MT5PollingRuntime:
     def start(self) -> MT5RuntimeSnapshot:
         # A fresh process must restore the paired collector/engine checkpoint
         # before its first poll; otherwise overlap suppression and model windows
-        # silently restart from empty state.
-        with self._lock:
-            should_restore = not self._restore_attempted
-        if should_restore:
-            self.restore()
-        with self._lock:
-            if self._thread is not None and self._thread.is_alive():
+        # silently restart from empty state. Lifecycle transitions are serialized
+        # so concurrent start calls cannot both restore the same live bridge.
+        with self._lifecycle_lock:
+            with self._lock:
+                should_restore = not self._restore_attempted
+            if should_restore:
+                self.restore()
+            with self._lock:
+                if self._thread is not None and self._thread.is_alive():
+                    return self._snapshot_locked()
+                self._stop.clear()
+                self._state = MT5RuntimeState.STARTING
+                self._thread = Thread(target=self._run, name="xami-exness-mt5-runtime", daemon=True)
+                self._thread.start()
                 return self._snapshot_locked()
-            self._stop.clear()
-            self._state = MT5RuntimeState.STARTING
-            self._thread = Thread(target=self._run, name="xami-exness-mt5-runtime", daemon=True)
-            self._thread.start()
-            return self._snapshot_locked()
 
     def stop(self, *, timeout: float | None = 10.0) -> bool:
         if timeout is not None and (
             isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout < 0
         ):
             raise ValueError("timeout must be non-negative or None")
-        with self._lock:
-            thread = self._thread
-            if thread is None or not thread.is_alive():
-                self._state = MT5RuntimeState.STOPPED
-                return True
-            self._stop.set()
-        thread.join(timeout)
-        stopped = not thread.is_alive()
-        if stopped:
+        with self._lifecycle_lock:
             with self._lock:
-                self._state = MT5RuntimeState.STOPPED
-        return stopped
+                thread = self._thread
+                if thread is None or not thread.is_alive():
+                    self._state = MT5RuntimeState.STOPPED
+                    return True
+                self._stop.set()
+            thread.join(timeout)
+            stopped = not thread.is_alive()
+            if stopped:
+                with self._lock:
+                    self._state = MT5RuntimeState.STOPPED
+            return stopped
 
     def run_once(self):
         """Poll once and persist the paired checkpoint after successful handoff."""
