@@ -144,7 +144,10 @@ class CrossMarketFeatureBuilder:
             and source.window_end_age_seconds >= 0
         ]
         end_times = [source.observed_at for source in candidates if source.observed_at is not None]
-        if len(end_times) >= 2 and (max(end_times) - min(end_times)).total_seconds() > max_end_skew_seconds:
+        if (
+            any(source.window_end_age_seconds > max_end_skew_seconds for source in candidates)
+            or (len(end_times) >= 2 and (max(end_times) - min(end_times)).total_seconds() > max_end_skew_seconds)
+        ):
             agreement = XAUUSDCrossMarketAgreement(
                 status="WINDOWS_NOT_ALIGNED", direction="INSUFFICIENT",
                 independent_provider_count=0, positive_provider_count=0,
