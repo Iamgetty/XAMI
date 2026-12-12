@@ -707,3 +707,13 @@ Runtime/test head: `b7c20d5eecf58a6052e1d423aec09b5f2c9f6a36`. Exact-head CI is 
 - Added synthetic tests for unit correctness, yield-vs-price change semantics, future/late-arrival exclusion, stale-data handling, rights rejection and bounded chronological streams.
 - Code/test commits: `625e3dced3a65dd33776607c3d421f7ac87de227` and `63174dbffcefaa40108de4edf1102f81f3a2211e`. Exact-head CI run #693: https://github.com/Iamgetty/XAMI/actions/runs/48903546217 (pending at documentation time).
 - This is a typed feature foundation only. It does not implement a macro-event/news feed, economic-calendar surprise normalization, futures curve/roll analytics, ETF exchange-session features, or real-data validation. Stage 1 remains open; no real supplier ingestion, deployment or live trading occurred.
+
+
+### Explicit-contract gold futures curve and roll diagnostics (2026-12-12)
+
+- Added `app/intelligence/gold_futures_curve.py` with explicit contract metadata (contract month, last trade, first notice, tick size, quote currency/unit, provider and metadata evidence) and rights-gated bid/ask observations.
+- Computes near/far calendar spreads, spread ticks and annualized carry only for same-provider, same-currency/unit quotes within configured source-time skew. No continuous-contract price series is stitched and no price jump is hidden at a roll.
+- Marks expired and first-notice-passed contracts unusable, identifies a configured pre-expiry roll window and exposes a suggested near/next pair only as diagnostic metadata. Both event-time and availability-time cutoffs apply; stale/future/late quotes are excluded.
+- Added synthetic tests for curve spread/carry, roll-window identification, first notice, expiry, two-clock filtering, quote skew, rights and contract metadata validation. Corrected fixtures to anchor quotes to the replay event time and use the exact 60-day expiry interval in carry expectations.
+- Code/test commits: `599ac802fe67b0d80b4522c21b5e0f38b164b3dc`, `e7173463522cde91e1f70c83fada7444cebdcb1a`, and `e8f091e3ee1446002959e289ad7700721401f086`. Exact-head CI run #698: https://github.com/Iamgetty/XAMI/actions/runs/48903854170 (pending at documentation time).
+- This is diagnostic-only and not yet wired to archive replay or XAUUSD decisions. Contract calendar metadata must come from an approved, verified exchange/provider source; synthetic tests do not establish actual COMEX dates, provider rights, roll liquidity or trading rules. Stage 1 remains open.
