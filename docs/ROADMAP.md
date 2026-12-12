@@ -523,3 +523,15 @@ The user confirmed on 2026-12-11 that supplier approval had already been obtaine
 - Added contract tests for shared causal cutoffs, preservation of distinct domain outputs, timezone-aware cutoffs and bounded archive capacities.
 - This is a unified read boundary, not a complete feature model: it does not create live provider ingestion, compute cross-domain lead/lag features, connect macro/ETF/futures to the decision engine, or authorize execution.
 - The exact-head CI run for the prior supplier-status correction commit `56027eee84bb6ae6d5eac0ed66dc53be6272c169` passed (GitHub Actions run #48982554813). The new bundle commits require their own CI result before being considered validated.
+
+
+### Causal research-context feature composition (2026-12-12)
+
+- Added `app/intelligence/research_context_features.py` to compose the unified archive bundle into one typed, read-only research result at the bundle's shared event-time and availability-time cutoffs.
+- The builder now invokes the existing XAUUSD cross-market feature builder, macro-driver snapshot, macro-event calendar, per-stream ETF session diagnostics, and per-provider/instrument explicit-contract futures curve diagnostics.
+- Domain separation is retained: ETF share prices are not compared with USD/oz gold, futures contracts are not stitched, macro driver units remain distinct, and the result is explicitly diagnostic-only. No BUY/SELL/NO_TRADE action or execution path consumes these outputs.
+- Hardened ETF session provenance by retaining the exact session ID on each quote reconstructed from the archive. The feature builder selects only that stream's exact archived sessions; this avoids accidentally combining overlapping sessions from unrelated ETF exchanges.
+- Added tests for shared causal cutoffs, diagnostic-only output, capacity validation, and independent ETF session identity.
+- The new builder and tests have been committed to the engineering branch. Exact-head CI is running; do not mark this integration validated until the latest run completes successfully.
+- Remaining research work: build explicit, causal lead/lag and volatility/regime feature definitions; produce per-family feature ablation reports; validate them on approved real data using untouched chronological out-of-sample windows. Synthetic tests do not establish predictive value or a trading edge.
+- No supplier data ingestion, deployment, PR merge, account mutation or live order routing occurred.
