@@ -18,7 +18,11 @@ BASE_URL = "https://api.tickfeed.pro"
 
 
 class TickFeedPreflightError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, status_code: int | None = None,
+                 provider_code: str | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.provider_code = provider_code
 
 
 def _get_json(path: str, api_key: str, *, params: dict[str, str] | None = None, timeout: float = 15.0):
@@ -37,8 +41,28 @@ def _get_json(path: str, api_key: str, *, params: dict[str, str] | None = None, 
             payload = json.loads(response.read())
             headers = response.headers
     except HTTPError as exc:
-        # Never include headers, URL, response body or key in diagnostics.
-        raise TickFeedPreflightError(f"TickFeed HTTP {exc.code}") from exc
+        # Report only an allowlisted provider code; never echo body, URL or key.
+        safe_codes = {
+            "unauthorized", "insufficient_balance", "account_inactive",
+            "two_factor_required", "ip_rate_limited", "unsupported_symbol",
+            "invalid_parameters", "invalid_range", "rate_limited",
+            "upstream_unavailable", "data_unavailable",
+            "upstream_symbol_missing", "busy",
+        }
+        provider_code = None
+        try:
+            error_payload = json.loads(exc.read(8192))
+            candidate = error_payload.get("error", {}).get("code")
+            if isinstance(candidate, str) and candidate in safe_codes:
+                provider_code = candidate
+        except (UnicodeDecodeError, json.JSONDecodeError, AttributeError, TypeError):
+            pass
+        suffix = f" ({provider_code})" if provider_code else ""
+        raise TickFeedPreflightError(
+            f"TickFeed HTTP {exc.code}{suffix}",
+            status_code=exc.code,
+            provider_code=provider_code,
+        ) from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise TickFeedPreflightError(f"TickFeed transport failure: {type(exc).__name__}") from exc
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
