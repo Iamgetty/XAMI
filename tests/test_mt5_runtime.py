@@ -154,3 +154,36 @@ def test_runtime_sqlite_restart_resumes_collector_and_decision_engine_together(t
     )
     assert resumed_collector.totals.successful_polls == 2
     assert resumed_runtime.snapshot().successful_polls == 1
+
+
+def test_concurrent_start_calls_restore_once_and_create_one_worker():
+    import threading
+    import time
+
+    class SlowRestoreBridge(FakeBridge):
+        def load_checkpoint(self, store):
+            time.sleep(0.03)
+            return super().load_checkpoint(store)
+
+    bridge = SlowRestoreBridge()
+    runtime = MT5PollingRuntime(bridge, FakeStore(), poll_interval_seconds=60)
+    barrier = threading.Barrier(3)
+    snapshots = []
+
+    def start_runtime():
+        barrier.wait()
+        snapshots.append(runtime.start())
+
+    callers = [threading.Thread(target=start_runtime) for _ in range(2)]
+    for caller in callers:
+        caller.start()
+    barrier.wait()
+    for caller in callers:
+        caller.join(2)
+    try:
+        assert all(not caller.is_alive() for caller in callers)
+        assert bridge.restored == 1
+        assert sum(snapshot.thread_alive for snapshot in snapshots) >= 1
+        assert runtime.snapshot().thread_alive
+    finally:
+        assert runtime.stop(timeout=2)
