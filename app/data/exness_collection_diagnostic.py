@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import time
 from collections import Counter
@@ -62,7 +63,7 @@ def _contract_specification(info: Any) -> dict[str, Any]:
         if isinstance(value, bool) or not isinstance(value, (str, int, float)):
             missing.append(field)
             continue
-        if isinstance(value, float) and not __import__("math").isfinite(value):
+        if isinstance(value, float) and not math.isfinite(value):
             missing.append(field)
             continue
         values[field] = value
