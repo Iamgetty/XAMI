@@ -133,14 +133,25 @@ class TickFeedRuntime:
                     self._polls_failed += 1
                     self._consecutive_failures += 1
                     self._state = TickFeedRuntimeState.DEGRADED
-                    self._last_error = f"{type(exc).__name__}: {exc}"
+                    # Exception messages may contain credentials, request details,
+                    # or provider response data. Keep health telemetry type-only. 
+                    self._last_error = type(exc).__name__
                     self._next_retry_seconds = self._backoff(self._consecutive_failures)
                 raise
             with self._lock:
                 self._polls_succeeded += 1
                 self._archived_events += len(result.archived_event_ids)
                 self._consecutive_failures = 0
-                self._last_success_at = self._clock().astimezone(timezone.utc)
+                # The archive transaction has already succeeded. A faulty second
+                # clock sample must not reclassify committed data as a failed poll.
+                # Fall back to the validated attempt timestamp if it is unusable.
+                try:
+                    completed = self._clock()
+                    if completed.tzinfo is None or completed.utcoffset() is None:
+                        raise ValueError("clock must return a timezone-aware datetime")
+                    self._last_success_at = completed.astimezone(timezone.utc)
+                except Exception:
+                    self._last_success_at = attempted.astimezone(timezone.utc)
                 self._last_error = None
                 self._next_retry_seconds = self.poll_interval_seconds
                 self._state = TickFeedRuntimeState.RUNNING
