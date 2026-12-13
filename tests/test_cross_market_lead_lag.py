@@ -33,10 +33,11 @@ def test_lead_lag_matches_returns_at_explicit_lag_and_is_diagnostic_only():
         max_timestamp_skew=timedelta(milliseconds=1),
     )
     assert result.diagnostic_only is True
-    assert len(result.pairs) == 1
-    assert result.pairs[0].status == "READY"
-    assert result.pairs[0].sample_count >= 20
-    assert result.pairs[0].correlation is not None
+    assert len(result.pairs) == 2
+    assert {(pair.leader[0], pair.follower[0]) for pair in result.pairs} == {("a", "b"), ("b", "a")}
+    assert all(pair.status == "READY" for pair in result.pairs)
+    assert all(pair.sample_count >= 20 for pair in result.pairs)
+    assert all(pair.correlation is not None for pair in result.pairs)
 
 
 def test_future_or_late_rows_fail_closed():
