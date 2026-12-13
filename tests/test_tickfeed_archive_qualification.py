@@ -37,6 +37,13 @@ def test_qualification_runner_uses_bounded_budget_and_persists_checkpoint(tmp_pa
     )
 
     assert result["status"] == "no_events_in_requested_window"
+    assert result["pipeline_status"] == "no_events"
+    assert result["qualification_scope"] == "endpoint_and_archive_pipeline_smoke_test_only"
+    assert result["historical_coverage_status"] == "no_events"
+    assert result["unique_source_timestamps_this_run"] == 0
+    assert result["first_source_timestamp_utc"] is None
+    assert result["last_source_timestamp_utc"] is None
+    assert result["source_timestamp_span_seconds"] == 0
     assert result["requests_used"] == 1
     assert result["requests_budget"] == 2
     assert result["archived_events_this_run"] == 0
