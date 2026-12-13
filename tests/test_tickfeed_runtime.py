@@ -48,7 +48,8 @@ def test_failed_cycle_records_degraded_state_and_bounded_backoff():
     assert snapshot.polls_failed == 1
     assert snapshot.consecutive_failures == 1
     assert snapshot.next_retry_seconds == 2
-    assert "temporary upstream failure" in snapshot.last_error
+    assert snapshot.last_error == "RuntimeError"
+    assert "temporary upstream failure" not in snapshot.last_error
 
 
 def test_backoff_doubles_and_is_capped():
@@ -205,3 +206,33 @@ def test_run_once_serializes_manual_and_background_poll_cycles():
     assert pipeline.calls == 2
     assert pipeline.max_active == 1
     assert runtime.snapshot().polls_succeeded == 2
+
+
+def test_invalid_completion_clock_does_not_reclassify_committed_archive():
+    readings = iter([NOW, datetime(2026, 12, 11, 12, 0)])
+    pipeline = FakePipeline([1])
+    runtime = TickFeedRuntime(pipeline, clock=lambda: next(readings))
+
+    runtime.run_once()
+
+    snapshot = runtime.snapshot()
+    assert pipeline.calls == 1
+    assert snapshot.polls_succeeded == 1
+    assert snapshot.polls_failed == 0
+    assert snapshot.last_success_at == NOW
+    assert snapshot.last_error is None
+    assert snapshot.state is TickFeedRuntimeState.RUNNING
+
+
+def test_failure_snapshot_never_retains_exception_message():
+    secret = "api-key=do-not-retain"
+    runtime = TickFeedRuntime(
+        FakePipeline([RuntimeError(secret)]), clock=lambda: NOW
+    )
+
+    with pytest.raises(RuntimeError, match="api-key"):
+        runtime.run_once()
+
+    snapshot = runtime.snapshot()
+    assert snapshot.last_error == "RuntimeError"
+    assert secret not in repr(snapshot)
