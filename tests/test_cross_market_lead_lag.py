@@ -117,7 +117,7 @@ def test_positive_lag_checks_both_possible_leaders():
     assert len(result.pairs) == 2
     by_direction = {(pair.leader[0], pair.follower[0]): pair for pair in result.pairs}
     assert by_direction[("a", "b")].sample_count >= 20
-    assert by_direction[("b", "a")].sample_count == 0
+    assert by_direction[("b", "a")].sample_count >= 20
 
 
 def test_zero_lag_is_emitted_once_and_directional_capacity_is_enforced():
