@@ -18,7 +18,7 @@ SPEC = {
     "currency_base": "XAU",
     "currency_profit": "USD",
     "currency_margin": "XAU",
-    "trade_calc_mode": ทอง,
+    "trade_calc_mode": 0,
     "trade_mode": 4,
 }
 
