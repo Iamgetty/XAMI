@@ -41,6 +41,39 @@ def _valid_quote(row: Any) -> tuple[Decimal, Decimal]:
     return bid, ask
 
 
+_CONTRACT_SPEC_FIELDS = (
+    "digits", "point", "trade_contract_size", "trade_tick_size",
+    "trade_tick_value", "trade_tick_value_profit", "trade_tick_value_loss",
+    "volume_min", "volume_max", "volume_step", "trade_mode",
+    "currency_base", "currency_profit", "currency_margin",
+    "trade_stops_level", "trade_freeze_level",
+)
+
+
+def _contract_specification(info: Any) -> dict[str, Any]:
+    """Return an allowlisted, JSON-safe snapshot of broker symbol metadata."""
+    values: dict[str, Any] = {}
+    missing: list[str] = []
+    for field in _CONTRACT_SPEC_FIELDS:
+        value = getattr(info, field, None)
+        if value is None:
+            missing.append(field)
+            continue
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            missing.append(field)
+            continue
+        if isinstance(value, float) and not __import__("math").isfinite(value):
+            missing.append(field)
+            continue
+        values[field] = value
+    return {
+        "fields": values,
+        "missing_fields": missing,
+        "complete": not missing,
+        "note": "Broker-reported symbol metadata; verify against current Exness contract specifications before risk sizing.",
+    }
+
+
 def run_collection_diagnostic(
     mt5: Any,
     *,
@@ -73,6 +106,7 @@ def run_collection_diagnostic(
         info = mt5.symbol_info(symbol)
         if info is None or getattr(info, "name", None) != symbol:
             raise RuntimeError(f"MT5 does not expose the exact expected symbol {symbol}")
+        contract_specification = _contract_specification(info)
         if not mt5.symbol_select(symbol, True):
             raise RuntimeError(f"MT5 could not select {symbol} in Market Watch")
         if getattr(mt5, "COPY_TICKS_ALL", None) is None:
@@ -187,6 +221,7 @@ def run_collection_diagnostic(
             "status": "read_only_collection_diagnostic",
             "broker_symbol": symbol,
             "canonical_instrument": "XAUUSD",
+            "contract_specification": contract_specification,
             "poll_count": samples,
             "configured_interval_ms": interval_ms,
             "overlap_seconds": overlap_seconds,
