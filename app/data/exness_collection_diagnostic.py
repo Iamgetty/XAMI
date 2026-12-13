@@ -138,7 +138,10 @@ def run_collection_diagnostic(
             if latest_msc < previous_latest_msc:
                 raise RuntimeError("MT5 latest source timestamp moved backwards")
 
-            query_start_msc = max(first_msc, previous_latest_msc - overlap_seconds * 1000)
+            # Include the configured lookback on the very first poll too. Clamping
+            # to first_msc collapses a closed-market query to a 1 ms boundary and
+            # prevents us from qualifying any already-recorded terminal history.
+            query_start_msc = max(1, previous_latest_msc - overlap_seconds * 1000)
             query_start = _epoch_msc_datetime(query_start_msc)
             # MT5's range API can return an effectively unbounded boundary batch
             # when date_from == date_to (common while the market is closed and
