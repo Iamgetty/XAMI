@@ -23,7 +23,14 @@ class FakeMT5:
         return SimpleNamespace(connected=True)
 
     def symbol_info(self, symbol):
-        return SimpleNamespace(name=symbol)
+        return SimpleNamespace(
+            name=symbol, digits=2, point=0.01, trade_contract_size=100.0,
+            trade_tick_size=0.01, trade_tick_value=1.0,
+            trade_tick_value_profit=1.0, trade_tick_value_loss=1.0,
+            volume_min=0.01, volume_max=200.0, volume_step=0.01,
+            trade_mode=4, currency_base="XAU", currency_profit="USD",
+            currency_margin="USD", trade_stops_level=0, trade_freeze_level=0,
+        )
 
     def symbol_select(self, symbol, enabled):
         return True
@@ -153,3 +160,30 @@ def test_collection_diagnostic_accepts_empty_array_like_history_result():
     assert result["summary"]["fetched_rows"] == 0
     assert result["summary"]["empty_polls"] == 2
     assert mt5.calls[-1] == ("shutdown",)
+
+
+def test_collection_diagnostic_exports_broker_contract_specification():
+    base = 1796904000000
+    mt5 = FakeMT5(
+        responses=[[tick(base + 100)], [tick(base + 100)]],
+        latest=[tick(base + 100), tick(base + 100), tick(base + 100)],
+    )
+    result = run_collection_diagnostic(
+        mt5, samples=2, interval_ms=100,
+        monotonic_ns=iter([0, 1, 2, 3]).__next__, sleep=lambda _: None,
+    )
+    spec = result["contract_specification"]
+    assert spec["complete"] is True
+    assert spec["fields"]["trade_contract_size"] == 100.0
+    assert spec["fields"]["volume_min"] == 0.01
+    assert spec["fields"]["currency_profit"] == "USD"
+    assert spec["missing_fields"] == []
+
+
+def test_contract_specification_reports_missing_metadata_without_inventing_values():
+    from app.data.exness_collection_diagnostic import _contract_specification
+
+    spec = _contract_specification(SimpleNamespace(name="XAUUSDm", digits=2))
+    assert spec["fields"] == {"digits": 2}
+    assert spec["complete"] is False
+    assert "trade_contract_size" in spec["missing_fields"]
