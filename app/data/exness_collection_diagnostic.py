@@ -140,7 +140,11 @@ def run_collection_diagnostic(
 
             query_start_msc = max(first_msc, previous_latest_msc - overlap_seconds * 1000)
             query_start = _epoch_msc_datetime(query_start_msc)
-            query_end = _epoch_msc_datetime(latest_msc)
+            # MT5's range API can return an effectively unbounded boundary batch
+            # when date_from == date_to (common while the market is closed and
+            # the terminal's latest tick has not advanced). Use a 1 ms exclusive
+            # upper boundary, while still filtering returned rows to latest_msc.
+            query_end = _epoch_msc_datetime(latest_msc + 1)
             started = mono()
             rows = mt5.copy_ticks_range(symbol, query_start, query_end, mt5.COPY_TICKS_ALL)
             duration_ns = mono() - started
