@@ -97,3 +97,43 @@ def test_gap_exclusion_and_capacity_limits():
             availability_time=T0 + timedelta(seconds=22),
             lags=(timedelta(0),),
         )
+
+
+def test_positive_lag_checks_both_possible_leaders():
+    rows = []
+    for i in range(30):
+        movement = 0.4 + (i % 4) * 0.07
+        price = 2000 + i * 0.5 + (i % 3) * 0.1
+        rows.extend([
+            row("a", i, price),
+            row("b", i + 1, price * (1 + movement / 10_000)),
+        ])
+    result = CrossMarketLeadLagAnalyzer().analyze(
+        rows, event_time=T0 + timedelta(seconds=31),
+        availability_time=T0 + timedelta(seconds=32),
+        lags=(timedelta(seconds=1),), min_samples=20,
+        max_timestamp_skew=timedelta(milliseconds=1),
+    )
+    assert len(result.pairs) == 2
+    by_direction = {(pair.leader[0], pair.follower[0]): pair for pair in result.pairs}
+    assert by_direction[("a", "b")].sample_count >= 20
+    assert by_direction[("b", "a")].sample_count == 0
+
+
+def test_zero_lag_is_emitted_once_and_directional_capacity_is_enforced():
+    rows = []
+    for i in range(8):
+        rows.extend([row("a", i, 2000 + i), row("b", i, 2001 + i)])
+    analyzer = CrossMarketLeadLagAnalyzer(max_pairs=1)
+    result = analyzer.analyze(
+        rows, event_time=T0 + timedelta(seconds=8),
+        availability_time=T0 + timedelta(seconds=9),
+        lags=(timedelta(0),), min_samples=3,
+    )
+    assert len(result.pairs) == 1
+    with pytest.raises(ValueError, match="pair count exceeds"):
+        analyzer.analyze(
+            rows, event_time=T0 + timedelta(seconds=8),
+            availability_time=T0 + timedelta(seconds=9),
+            lags=(timedelta(seconds=1),), min_samples=3,
+        )
