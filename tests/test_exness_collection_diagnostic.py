@@ -74,6 +74,11 @@ def test_collection_diagnostic_measures_overlap_and_late_arrival_without_persist
         monotonic_ns=lambda: next(monotonic), sleep=sleeps.append,
     )
 
+    # The first poll must query the full configured lookback, not a 1 ms slice.
+    history_calls = [call for call in mt5.calls if call[0] == "copy_ticks_range"]
+    assert history_calls[0][2] == datetime.fromtimestamp((base + 100 - 5_000) / 1000, tz=UTC)
+    assert history_calls[0][3] == datetime.fromtimestamp((base + 101) / 1000, tz=UTC)
+
     summary = result["summary"]
     assert summary["fetched_rows"] == 10
     assert summary["newly_observed_rows"] == 5
