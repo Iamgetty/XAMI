@@ -214,3 +214,31 @@ def test_failed_engine_batch_rolls_back_collector_and_engine_atomically(monkeypa
     assert len(retry.decisions) == 3
     assert collector.last_poll_end == START + timedelta(seconds=10)
     assert bridge.last_processed_timestamp == retry.decisions[-1].observed_at
+
+
+def test_suffixed_exness_symbol_uses_canonical_checkpoint_key_and_restores(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "suffixed-bridge.sqlite")
+    first, _ = make_bridge([[quote(1796904009100), quote(1796904009200)]])
+    first.collector.source.symbol = "XAUUSDm"
+    first.poll_once(end=START + timedelta(seconds=10))
+    first.save_checkpoint(store)
+    state = store.load(feed_id="exness-mt5", symbol="XAUUSD")
+    assert state["collector"]["symbol"] == "XAUUSDm"
+    assert store.load(feed_id="exness-mt5", symbol="XAUUSDm") is None
+    resumed, collector = make_bridge([[quote(1796904009100), quote(1796904009200), quote(1796904009300)]])
+    resumed.collector.source.symbol = "XAUUSDm"
+    assert resumed.load_checkpoint(store) is True
+    result = resumed.poll_once(end=START + timedelta(seconds=11))
+    assert len(result.decisions) == 1
+    assert collector.totals.successful_polls == 2
+
+
+def test_suffixed_checkpoint_rejects_different_broker_symbol(tmp_path):
+    store = MT5CheckpointStore(tmp_path / "mismatched-symbol.sqlite")
+    first, _ = make_bridge([[quote(1796904009100)]])
+    first.collector.source.symbol = "XAUUSDm"
+    first.poll_once(end=START + timedelta(seconds=10))
+    first.save_checkpoint(store)
+    resumed, _ = make_bridge([[]])
+    with pytest.raises(ValueError, match="configuration mismatch"):
+        resumed.load_checkpoint(store)
