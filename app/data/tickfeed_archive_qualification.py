@@ -1,4 +1,4 @@
-"""Bounded, read-only TickFeed historical ingestion and archive qualification.
+""""Bounded, read-only TickFeed historical ingestion and archive qualification.
 
 This command performs real historical REST requests, validates the supplier grant,
 archives exact provider payloads, and commits the restart checkpoint only after
@@ -26,6 +26,7 @@ from app.data.tickfeed_collector import TickFeedIncrementalCollector
 
 EVIDENCE_REF = "xami-user-confirmed-tickfeed-supplier-approval"
 UTC = timezone.utc
+COVERAGE_CANDIDATE_MIN_EVENTS = 1_000
 
 
 def _parse_time(value: str, name: str) -> datetime:
@@ -69,9 +70,8 @@ def run_qualification(
     db_path.parent.mkdir(parents=True, exist_ok=True)
     now = datetime.now(UTC)
     registry = SQLiteApprovedSourceRegistry(db_path)
-    # The user has confirmed TickFeed supplier approval and indefinite retention.
-    # Record that provenance explicitly; archive permission remains restricted to
-    # research/archive and is never expanded to redistribution or commercial use.
+    # Supplier approval and indefinite retention were explicitly confirmed by
+    # the user. This grant remains limited to archive/replay/research purposes.
     try:
         registry.authorize(
             provider="TickFeed", feed_id="tickfeed-rest-ticks",
@@ -114,8 +114,31 @@ def run_qualification(
     )
     result = pipeline.collect_and_archive_once(end_time=end_time)
     archived = list(store.iter_events_after_id("TickFeed", "tickfeed-rest-ticks"))
+
+    source_times = [event.observation.source_timestamp for event in result.poll.events]
+    unique_source_times = sorted(set(source_times))
+    source_span_seconds = (
+        (unique_source_times[-1] - unique_source_times[0]).total_seconds()
+        if len(unique_source_times) >= 2 else 0.0
+    )
+    event_count = len(result.archived_event_ids)
+    coverage_status = (
+        "no_events"
+        if event_count == 0
+        else "insufficient_sample"
+        if event_count < COVERAGE_CANDIDATE_MIN_EVENTS
+        else "coverage_candidate_requires_gap_and_session_review"
+    )
+
     return {
-        "status": "qualified" if result.archived_event_ids else "no_events_in_requested_window",
+        # "qualified" is retained for compatibility and means the endpoint,
+        # rights gate, archive transaction and checkpoint path completed.
+        # It does NOT mean historical coverage is sufficient for research.
+        "status": "qualified" if event_count else "no_events_in_requested_window",
+        "pipeline_status": "connected_and_archived" if event_count else "no_events",
+        "qualification_scope": "endpoint_and_archive_pipeline_smoke_test_only",
+        "historical_coverage_status": coverage_status,
+        "coverage_candidate_min_events": COVERAGE_CANDIDATE_MIN_EVENTS,
         "provider": "TickFeed",
         "instrument": "XAUUSD",
         "feed": "tickfeed-rest-ticks",
@@ -126,14 +149,22 @@ def run_qualification(
         "requests_budget": max_requests,
         "fetched_events": result.poll.fetched_count,
         "overlap_duplicates_suppressed": result.poll.duplicate_overlap_count,
-        "archived_events_this_run": len(result.archived_event_ids),
+        "archived_events_this_run": event_count,
         "archived_events_total": len(archived),
+        "unique_source_timestamps_this_run": len(unique_source_times),
+        "first_source_timestamp_utc": unique_source_times[0].isoformat() if unique_source_times else None,
+        "last_source_timestamp_utc": unique_source_times[-1].isoformat() if unique_source_times else None,
+        "source_timestamp_span_seconds": source_span_seconds,
         "archive_database": str(db_path),
         "checkpoint_committed_after_archive": True,
         "retention": "indefinite, per user-confirmed supplier approval",
         "rights_scope": ["archive", "replay", "research"],
         "execution": "none; read-only market-data ingestion",
-        "note": "A zero-event result is not a successful historical-ingestion qualification.",
+        "note": (
+            "Pipeline qualification is not historical-data qualification. "
+            "Coverage remains insufficient until a substantial sample passes "
+            "timestamp, gap, duplicate, session and replay checks."
+        ),
     }
 
 
