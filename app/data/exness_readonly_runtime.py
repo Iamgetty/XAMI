@@ -73,12 +73,16 @@ def run_readonly_runtime(
             mt5, symbol="XAUUSDm", feed_id="exness-mt5",
             verified_specification=specification,
         )
-        start = datetime.now(timezone.utc) - timedelta(seconds=initial_history_seconds)
+        initial_quote = source.read_latest()
+        # Anchor collection to the broker tick clock, not the PC wall clock;
+        # local clock skew must not move the MT5 history cursor beyond market time.
+        start = initial_quote.source_timestamp - timedelta(seconds=initial_history_seconds)
         collector = MT5IncrementalTickCollector(source, start=start)
         bridge = MT5PollingIntelligenceBridge(collector)
         store = MT5CheckpointStore(database)
         runtime = MT5PollingRuntime(
             bridge, store, poll_interval_seconds=float(poll_interval_seconds),
+            clock=lambda: source.read_latest().source_timestamp,
         )
         restored = runtime.restore()
         started_at = datetime.now(timezone.utc)
