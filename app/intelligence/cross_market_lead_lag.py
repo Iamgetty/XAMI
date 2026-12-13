@@ -97,9 +97,51 @@ class CrossMarketLeadLagAnalyzer:
             returns[key] = values
 
         keys = sorted(groups)
+        # A positive lag is directional: test both possible leaders. A zero
+        # lag is simultaneous and is emitted once in stable stream-key order.
+        directional_lag_count = sum(1 if lag == timedelta(0) else 2 for lag in lags)
         pair_count = len(keys) * (len(keys) - 1) // 2
-        if pair_count * len(lags) > self.max_pairs:
+        if pair_count * directional_lag_count > self.max_pairs:
             raise ValueError("lead/lag pair count exceeds configured capacity")
+
+        def compare(leader, follower, lag):
+            leader_returns = returns[leader]
+            follower_returns = returns[follower]
+            aligned_leader, aligned_follower = [], []
+            used = set()
+            for timestamp, value in leader_returns:
+                target = timestamp + lag
+                candidates = [
+                    (abs((other_time - target).total_seconds()), idx, other_value)
+                    for idx, (other_time, other_value) in enumerate(follower_returns)
+                    if idx not in used and abs(other_time - target) <= max_timestamp_skew
+                ]
+                if not candidates:
+                    continue
+                _, idx, other_value = min(candidates, key=lambda item: (item[0], item[1]))
+                used.add(idx)
+                aligned_leader.append(value)
+                aligned_follower.append(other_value)
+            n = len(aligned_leader)
+            corr = mean_leader = mean_follower = None
+            status = "INSUFFICIENT_SAMPLES"
+            if n >= min_samples:
+                mean_leader = sum(aligned_leader) / n
+                mean_follower = sum(aligned_follower) / n
+                variance_leader = sum((x - mean_leader) ** 2 for x in aligned_leader)
+                variance_follower = sum((x - mean_follower) ** 2 for x in aligned_follower)
+                if variance_leader > 0 and variance_follower > 0:
+                    corr = sum(
+                        (x - mean_leader) * (y - mean_follower)
+                        for x, y in zip(aligned_leader, aligned_follower)
+                    ) / sqrt(variance_leader * variance_follower)
+                    status = "READY"
+                else:
+                    status = "ZERO_VARIANCE"
+            return LeadLagPair(
+                leader, follower, lag, status, n, corr, mean_leader, mean_follower
+            )
+
         output = []
         for i, left in enumerate(keys):
             for right in keys[i + 1:]:
@@ -108,33 +150,7 @@ class CrossMarketLeadLagAnalyzer:
                 if metadata[left] != metadata[right]:
                     continue
                 for lag in lags:
-                    aligned_left, aligned_right = [], []
-                    right_rows = returns[right]
-                    used = set()
-                    for timestamp, value in returns[left]:
-                        target = timestamp + lag
-                        candidates = [(abs((other_time - target).total_seconds()), idx, other_value)
-                                      for idx, (other_time, other_value) in enumerate(right_rows)
-                                      if idx not in used and abs(other_time - target) <= max_timestamp_skew]
-                        if not candidates:
-                            continue
-                        _, idx, other_value = min(candidates, key=lambda item: (item[0], item[1]))
-                        used.add(idx)
-                        aligned_left.append(value)
-                        aligned_right.append(other_value)
-                    n = len(aligned_left)
-                    corr = mean_l = mean_r = None
-                    status = "INSUFFICIENT_SAMPLES"
-                    if n >= min_samples:
-                        mean_l = sum(aligned_left) / n
-                        mean_r = sum(aligned_right) / n
-                        variance_l = sum((x - mean_l) ** 2 for x in aligned_left)
-                        variance_r = sum((x - mean_r) ** 2 for x in aligned_right)
-                        if variance_l > 0 and variance_r > 0:
-                            corr = sum((x - mean_l) * (y - mean_r)
-                                       for x, y in zip(aligned_left, aligned_right)) / sqrt(variance_l * variance_r)
-                            status = "READY"
-                        else:
-                            status = "ZERO_VARIANCE"
-                    output.append(LeadLagPair(left, right, lag, status, n, corr, mean_l, mean_r))
+                    output.append(compare(left, right, lag))
+                    if lag > timedelta(0):
+                        output.append(compare(right, left, lag))
         return CrossMarketLeadLagSnapshot(event_time, availability_time, tuple(output))
