@@ -1,5 +1,6 @@
 # XAMI Stage 1 - Windows live-source qualification runner
-# Run from the XAMI repository root with authenticated Exness MT5 open and connected.
+# Can be launched from any working directory; resolves the repository root from this script path.
+# Requires authenticated Exness MT5 open and connected for the broker diagnostic.
 # Read-only: no orders, account changes, or raw-observation persistence.
 # TickFeed --sample-tick makes one historical-tick request; provider charges may apply.
 # The API key is hidden at input, used only in this process, and cleared immediately.
