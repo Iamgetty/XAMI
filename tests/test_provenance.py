@@ -77,7 +77,14 @@ def test_checksum_verification_rejects_paths_outside_root(tmp_path, source_file)
 def test_checksum_verification_rejects_symlink_escape(tmp_path):
     outside = tmp_path.parent / "outside-xami-dataset.csv"
     outside.write_bytes(b"not inside the dataset root")
-    (tmp_path / "escape.csv").symlink_to(outside)
+    try:
+        (tmp_path / "escape.csv").symlink_to(outside)
+    except OSError as exc:
+        # Windows requires Developer Mode or elevated privileges to create
+        # symlinks. Keep the security test active where the OS permits them.
+        if getattr(exc, "winerror", None) == 1314 or isinstance(exc, PermissionError):
+            pytest.skip("symlink creation requires Windows Developer Mode or elevated privileges")
+        raise
     item = DatasetManifest.from_dict(manifest(source_file="escape.csv"))
     with pytest.raises(ValueError, match="inside the dataset root"):
         item.verify_file(tmp_path)

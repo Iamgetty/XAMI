@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 from app.evaluation.engine import CostAwareEvaluator, EvaluationConfig, EvaluationResult
 from app.models import Tick
+from app.intelligence.decision_engine import DecisionConfig, IntegratedDecisionEngine
 
 @dataclass(frozen=True)
 class EvaluationWindow:
@@ -115,3 +116,87 @@ def _validate_plan_data(ticks: Sequence[Tick],plan: WalkForwardPlan)->None:
         if previous is not None and tick.timestamp<=previous:
             raise ValueError("partition data must be strictly chronological")
         previous=tick.timestamp
+
+
+def evaluate_engine_walk_forward(
+    ticks: Sequence[Tick],
+    plan: WalkForwardPlan,
+    *,
+    decision_config: DecisionConfig | None = None,
+    evaluation_config: EvaluationConfig | None = None,
+    target_units: float = 1.0,
+) -> tuple[FoldEvaluation, ...]:
+    """Warm a fresh causal decision engine on prior quotes for each test fold.
+
+    The engine sees only observations strictly before or at the current quote.
+    BUY/SELL map to signed target units; NO_TRADE maps to flat. The existing
+    bid/ask-aware evaluator applies configured latency, spread rejection,
+    slippage, commission and financing. No fold shares mutable engine state.
+    """
+    if not isinstance(target_units, (int, float)) or isinstance(target_units, bool):
+        raise ValueError("target_units must be a finite non-zero number")
+    from math import isfinite
+    if not isfinite(float(target_units)) or target_units <= 0:
+        raise ValueError("target_units must be finite and positive")
+    _validate_plan_data(ticks, plan)
+    evaluator = CostAwareEvaluator(evaluation_config)
+    results = []
+    for window in plan.folds:
+        engine = IntegratedDecisionEngine(decision_config)
+        for tick in ticks[:window.test_start]:
+            engine.update(tick)
+        local_ticks = ticks[window.test_start:window.test_end]
+        intents = {}
+        previous_target = 0.0
+        for index, tick in enumerate(local_ticks):
+            decision = engine.update(tick)
+            target = (
+                float(target_units) if decision.action == "BUY"
+                else -float(target_units) if decision.action == "SELL"
+                else 0.0
+            )
+            if target != previous_target:
+                intents[index] = target
+                previous_target = target
+        results.append(FoldEvaluation(
+            window=window,
+            result=evaluator.run(local_ticks, intents),
+        ))
+    return tuple(results)
+
+
+def evaluate_engine_untouched_holdout(
+    ticks: Sequence[Tick],
+    plan: WalkForwardPlan,
+    *,
+    decision_config: DecisionConfig | None = None,
+    evaluation_config: EvaluationConfig | None = None,
+    target_units: float = 1.0,
+) -> EvaluationResult:
+    """Warm on all pre-holdout observations, then evaluate the untouched holdout."""
+    from math import isfinite
+    if not isinstance(target_units, (int, float)) or isinstance(target_units, bool):
+        raise ValueError("target_units must be a finite non-zero number")
+    if not isfinite(float(target_units)) or target_units <= 0:
+        raise ValueError("target_units must be finite and positive")
+    _validate_plan_data(ticks, plan)
+    if not plan.has_holdout:
+        raise ValueError("this plan does not reserve an untouched holdout")
+    start, end = plan.holdout_start, plan.holdout_end
+    engine = IntegratedDecisionEngine(decision_config)
+    for tick in ticks[:start]:
+        engine.update(tick)
+    local_ticks = ticks[start:end]
+    intents = {}
+    previous_target = 0.0
+    for index, tick in enumerate(local_ticks):
+        decision = engine.update(tick)
+        target = (
+            float(target_units) if decision.action == "BUY"
+            else -float(target_units) if decision.action == "SELL"
+            else 0.0
+        )
+        if target != previous_target:
+            intents[index] = target
+            previous_target = target
+    return CostAwareEvaluator(evaluation_config).run(local_ticks, intents)

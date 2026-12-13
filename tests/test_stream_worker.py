@@ -66,11 +66,36 @@ def test_worker_graceful_shutdown_drains_in_bounded_batches():
 
 
 def test_stop_without_drain_preserves_pending_work_for_restart():
-    processor = BoundedQuoteProcessor(OneSecondAggregator(), capacity=10)
+    underlying = BoundedQuoteProcessor(OneSecondAggregator(), capacity=10)
+    entered_wait = Event()
+    release_wait = Event()
+
+    class GatedProcessor:
+        def submit(self, item):
+            underlying.submit(item)
+
+        def stats(self):
+            return underlying.stats()
+
+        def drain(self, *, max_events=None):
+            return underlying.drain(max_events=max_events)
+
+        def wait_for_pending(self, timeout=None):
+            release_wait.clear()
+            entered_wait.set()
+            release_wait.wait(timeout=timeout)
+            return underlying.wait_for_pending(timeout=0)
+
+        def wake(self):
+            release_wait.set()
+            underlying.wake()
+
+    processor = GatedProcessor()
     processor.submit(quote(1))
     worker = SupervisedQuoteWorker(processor, idle_wait_seconds=0.5)
     worker.start()
 
+    assert entered_wait.wait(2)
     assert worker.stop(drain=False, timeout=2)
     assert worker.snapshot().state is WorkerState.STOPPED
     assert processor.stats().pending == 1
