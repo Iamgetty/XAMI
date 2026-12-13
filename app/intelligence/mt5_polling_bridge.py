@@ -51,9 +51,11 @@ class MT5PollingIntelligenceBridge:
         """Atomically persist collector and decision-window state after handoff commits."""
         if self._last_processed_timestamp != self.engine._last_timestamp:
             raise RuntimeError("bridge and decision-engine cursors are inconsistent")
+        # Key the durable checkpoint by canonical XAMI instrument. The nested
+        # collector state retains and validates the exact broker symbol.
         store.save(
             feed_id=self.collector.source.feed_id,
-            symbol=self.collector.source.symbol,
+            symbol="XAUUSD",
             state={
                 "bridge_version": 1,
                 "collector": self.collector.checkpoint_state(),
@@ -69,7 +71,7 @@ class MT5PollingIntelligenceBridge:
         """Restore collector and engine together; never restore only one side."""
         state = store.load(
             feed_id=self.collector.source.feed_id,
-            symbol=self.collector.source.symbol,
+            symbol="XAUUSD",
         )
         if state is None:
             return False
